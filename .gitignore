@@ -1,0 +1,25 @@
+# Working plans, kept local
+/plan/
+
+# Build outputs: links created by `nix build`, and images
+result
+result-*
+*.efi
+*.img
+*.iso
+*.qcow2
+*.raw
+
+# Private keys must never be committed: Secure Boot, binary cache and
+# image signing keys live in the protected CI environment (docs/BUILD.md)
+*.key
+*.pem
+*.auth
+cosign.key
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
