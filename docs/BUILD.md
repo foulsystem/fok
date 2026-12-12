@@ -1,28 +1,22 @@
 # Build
 
-Decision numbers (D1, D2, ...) refer to [DECISIONS.md](DECISIONS.md),
-risks (R1, R2, ...) to [RISKS.md](RISKS.md).
-
 ## Flake
 
 Everything is built from one flake in this repository
 ([ARCHITECTURE](ARCHITECTURE.md#systems)).
 
 - **Inputs**, pinned by commit and hash in `flake.lock`: nixpkgs on the
-  stable branch `nixos-26.11`, disko, lanzaboote. Nothing else unless
-  needed.
+  stable branch `nixos-26.11`, disko. A new input needs a
+  decision.
 - **Our derivations**: the kernel with our options, the Kubernetes
   versions, the kubelet unit and other modules, the installer, the CIS
   checks.
 - **Sources**: every source is a fixed-output derivation with its hash in
   the repository; Nix refuses a source whose hash differs. Builds run in
   Nix's sandbox, with no network.
-- **Hardening**: nixpkgs builds with `bindnow format fortify fortify3
-  libcxxhardeningfast pic relro stackclashprotection stackprotector
-  strictflexarrays1 strictoverflow zerocallusedregs` by default
-  (`pkgs/build-support/bintools-wrapper/default.nix:47-60`). nixpkgs'
-  `profiles/hardened.nix` was removed in 26.05; our hardening is our own
-  module ([SECURITY](SECURITY.md)).
+- **Compiler hardening**: nixpkgs' defaults
+  ([RESEARCH](RESEARCH.md#nixos)). System hardening is our own module
+  ([HARDENING](HARDENING.md)).
 - A developer builds exactly what CI builds: `nix build
   .#nodeMetal-1_37`, `nix flake check` for the tests.
 
@@ -49,13 +43,11 @@ stable releases, which reach us with the weekly `flake.lock` update.
   (`common-config.nix:860-861`). With the system's module tree and
   `module.sig_enforce=1`, the kernel loads only the modules of this exact
   system, and there is no private key anywhere. This mechanism is new and
-  not wired into NixOS's options: we wire it (to verify, risk R13).
+  not wired into NixOS's options: we wire it (to verify, M1; risk R13).
 - **Lockdown** `integrity` (`SECURITY_LOCKDOWN_LSM` is on in nixpkgs,
-  `lockdown=integrity` on our cmdline): no `/dev/mem`, no unsigned kexec,
-  no unsigned module. Cilium needs it not to be `confidentiality`
-  ([HARDENING](HARDENING.md#command-line)); boot test. Lockdown is an
-  early security module, active whatever the `lsm=` list: the test reads
-  `/sys/kernel/security/lockdown`.
+  `lockdown=integrity` on our cmdline), [HARDENING](HARDENING.md#command-line).
+  Lockdown is an early security module, active whatever the `lsm=` list:
+  the boot test reads `/sys/kernel/security/lockdown`.
 - **Kernel updates and Cilium**: a new kernel has broken Cilium's eBPF
   programs before (seen on our Fedora CoreOS image). The weekly update
   boots a cluster with Cilium in CI before release (risk R15).
@@ -65,20 +57,23 @@ stable releases, which reach us with the weekly `flake.lock` update.
 
 ## Binary caches and trust
 
-- **`cache.nixos.org`** (proposed, D19): nixpkgs packages we do not change
-  are substituted from NixOS's cache, signed by NixOS's build farm
-  (Hydra). Building the whole closure ourselves costs hours every week.
-  Check: every week CI rebuilds a sample of substituted paths with `nix
-  build --rebuild` and reports differences (risk R8).
-- **Our cache** (proposed, D20): OVHcloud Object Storage through its S3
+- **`cache.nixos.org`** (D19): nixpkgs packages we do not change are
+  substituted from NixOS's cache, signed by NixOS's build farm (Hydra).
+  Building the whole closure ourselves costs hours every week. Check:
+  every week CI rebuilds a sample of substituted paths with `nix build
+  --rebuild` and reports differences (risk R8).
+- **Our cache** (D20): OVHcloud Object Storage through its S3
   interface (`nix copy --to 's3://<bucket>?endpoint=<ovh endpoint>'`),
   public read. It holds our derivations and the closures of every
   published release, for CI and developers. Store paths are signed with
   our Nix key (`nix store sign`) by the publishing job only.
+- **Sources with each release**: the sources of every package of a
+  published closure are copied to our cache too, so the source of the GPL
+  software we ship stays available after upstream moves (proposed).
 - Neither nodes nor the installer use Nix. They receive each release as
   files next to the cache in the same object storage: the store image,
   its hash tree, the signed ESP content and the Glance image; the hash
-  in the signed stub is what they trust (D26,
+  in the signed unified kernel image is what they trust (D26,
   [SECURITY](SECURITY.md#store-integrity)).
 
 ## Signing
@@ -86,53 +81,31 @@ stable releases, which reach us with the weekly `flake.lock` update.
 | What | Key | Where it signs |
 |---|---|---|
 | Store paths in our cache | our Nix signing key | publishing job |
-| Node ESP content: systemd-boot and lanzaboote's stub, whose cmdline holds the store image's `storehash=` | our node `db` key | publishing job, `lzbt install` on the release's system after its store image is built ([ARCHITECTURE](ARCHITECTURE.md#boot)) |
-| Installer unified kernel image, our iPXE build | our installer `db` key | publishing job, `sbsign` on the file Nix built |
+| Node ESP content: systemd-boot and the unified kernel image, whose cmdline holds the store image's `usrhash=` | our node `db` key | publishing job, `systemd-sbsign` on the files Nix built ([ARCHITECTURE](ARCHITECTURE.md#boot)) |
+| The IPE policy inside the node's unified kernel image (D40) | our node `db` key | publishing job, before the image itself is signed ([HARDENING](HARDENING.md#module-loading-policy)) |
+| Installer unified kernel image, our iPXE build | our installer `db` key | publishing job, `systemd-sbsign` on the file Nix built |
 | Glance images, release manifests | cosign, keyless, GitHub's identity | publishing job |
 
 - Keys live in a protected GitHub environment, used only from the default
-  branch and release tags. Our Secure Boot platform key (`PK`) and key
+  branch and release tags (D39; theft and loss: R23). Our Secure Boot
+  platform key (`PK`) and key
   exchange key (`KEK`) stay offline: they are needed only to enroll or
   change a `db` key. The authenticated variables the installer enrolls
   are prepared offline once, not per release.
 - Two `db` keys, so the installer and the node leave different
   certificates in PCR 7, and the installer cannot open a node's disk (D8,
   [SECURITY](SECURITY.md#disk-encryption)).
-- Signing changes the bytes of the EFI files but not what they run: the
-  kernel and initrd are Nix build outputs, and the stub records their
-  hashes. The signed files are published next to the release's store
-  image.
+- Signing adds a signature to the EFI files but changes nothing they
+  run: the kernel, initrd and cmdline inside are Nix build outputs. The
+  signed files are published next to the release's store image.
 - Every release publishes a manifest: the store paths of each system, the
   store images and their root hashes, the signed EFI files and their
-  digests, the software bill of materials.
+  digests, the software bill of materials. The manifest's cosign
+  signature names the workflow and commit that built it (proposed).
 - **Reproducibility check**: the store image is built twice on different
   runners and must be identical, byte for byte (EROFS built by
-  `systemd-repart` with fixed timestamps and `Minimize`; to verify).
-
-## NVIDIA (later)
-
-Decided to come after the first releases (D18). Findings in nixpkgs
-(`pkgs/os-specific/linux/nvidia-x11/default.nix`):
-
-- Data center branches `dc_580` (580.196.07, the default `dc`), `dc_590`,
-  `dc_570`; production 620.85.02. Data center drivers are x86_64 only.
-- `hardware.nvidia.open = true` for the open kernel modules;
-  `hardware.nvidia.datacenter.enable` adds fabric manager.
-- `hardware.nvidia-container-toolkit` generates CDI specifications for
-  containerd.
-- Licence: `unfreeRedistributable`, and nixpkgs requires accepting
-  NVIDIA's licence explicitly (`acceptLicense`,
-  `pkgs/os-specific/linux/nvidia-x11/generic.nix:119`). nixpkgs patches the
-  binaries' library paths: read the licence before publishing images with
-  the driver outside the company.
-- Module signatures: the NVIDIA modules join the system's module tree, so
-  their certificates are embedded like the others (to verify with
-  `rebuildImage`).
-- In Kubernetes: NVIDIA's GPU Operator with `driver.enabled=false` and
-  `toolkit.enabled=false`: its driver container compiles modules on the
-  node, which signature enforcement forbids.
-- A separate flavour, `nodeMetalNvidia-*`, so other nodes carry no GPU
-  code.
+  `systemd-repart` with fixed timestamps and `Minimize`; to verify, M3).
+  It is part of the weekly release.
 
 ## Two architectures
 
@@ -163,12 +136,18 @@ comes from nixpkgs too, in the development shell and in
   documented.
 - Structured data and built-in commands rather than parsing the text of
   external tools; an external tool's JSON output where it has one.
-- Parse check and `nu-lint` clean before a commit, both in CI.
-  `nu --ide-check` exits 0 even when a file does not parse, so the
-  check goes through a wrapper that fails on its diagnostics.
-- `nu-lint` reads only the user's configuration file, so ours,
-  `nu-lint.toml` at the root, is passed with `--config`. It exits 1 on
-  errors only; CI fails on warnings as well.
+- Before a commit, and in CI, every changed script passes:
+
+  ```
+  nu scripts/check.nu parse <file>
+  nu-lint --config nu-lint.toml <file>
+  nu scripts/check.nu test tests/*.nu
+  ```
+
+  `nu --ide-check` exits 0 even when a file does not parse, hence the
+  wrapper, which fails on its diagnostics. `nu-lint` reads only the
+  user's configuration file, hence `--config`; it exits 1 on errors only,
+  and CI fails on warnings as well.
 - Tests are commands marked `@test` (`std/testing`) using `std/assert`,
   run by `nix flake check`. Nushell ships no test runner.
 - The wrapper and the test runner are `scripts/check.nu`, a copy of the
@@ -181,14 +160,18 @@ comes from nixpkgs too, in the development shell and in
 
 Public repositories, our CI only (D21).
 
-- Pull requests, including from forks, build and test but never sign or
-  publish; forks get no secrets anyway. No `pull_request_target` job checks
-  out pull request code.
+- Pull requests, including from forks, build and test only; forks get no
+  secrets anyway. Jobs that check out pull request code run on
+  `pull_request`, never `pull_request_target`.
 - Signing and publishing only from the default branch and release tags, in
   the protected environment that holds the keys.
-- Third-party actions pinned by commit, not by tag.
+- Third-party actions pinned by commit, not by tag. Nix is installed by
+  `NixOS/nix-installer-action`, whose `enable-kvm` input opens `/dev/kvm`
+  to the build sandbox.
 - NixOS tests need KVM; GitHub's hosted Linux runners provide `/dev/kvm`
-  (to verify on the arm64 runners).
+  (on the arm64 runners: to verify, M1).
+- Each `flake.lock` update also runs the nixpkgs tests of the pieces we
+  depend on, which NixOS's channel does not wait for (R24).
 - Runner limits: 4 processors, 16 GB of memory, about 14 GB of free disk,
   6 hours per job, 10 GB of cache per repository. Our binary cache is the
   cache between runs, not the GitHub cache. The kernel is the longest

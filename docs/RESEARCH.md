@@ -1,20 +1,23 @@
 # Research
 
-Findings behind the decisions, as of 2026-12-11. "(to verify)" marks what
-was not checked against source code or a running system.
+Findings behind the decisions, as of 2026-12-11 (chalkos and the boot
+chain: 2026-12-12). "(to verify)" marks what
+was not checked against source code or a running system; the milestone
+that closes each is in [RISKS](RISKS.md#to-verify). Sections marked
+"history" record a path not taken, kept for the reasons.
 
 ## Landscape
 
-| | Hadron | Talos | Flatcar | Kairos on a distribution | Kerguelen |
-|---|---|---|---|---|---|
-| Base | From scratch | From scratch | Gentoo-derived | Ubuntu, Rocky, AlmaLinux, openSUSE, ... | NixOS |
-| Build | One Dockerfile, 4971 lines, 306 `FROM` stages | `siderolabs/pkgs` and `bldr` (to verify) | Portage SDK, `flatcar/scripts` | `apt` or `dnf`, then kairos-init | one Nix flake |
-| libc | musl | musl (to verify) | glibc | glibc | glibc |
-| Init | systemd | `machined` | systemd | systemd | systemd |
-| Shell and SSH | yes | no, API only | yes | yes | yes |
-| Kubernetes | k3s, k0s | Talos's own | kubeadm through Ignition | k3s, k0s | kubeadm through cloud-init |
-| Mandatory access control | none | to verify | SELinux | SELinux on RHEL and SUSE only | AppArmor |
-| Security fixes from | Kairos team | Sidero | Flatcar team | Distribution vendor | nixpkgs and us |
+| | Hadron | Talos | Flatcar | Kairos on a distribution | chalkos | Kerguelen |
+|---|---|---|---|---|---|---|
+| Base | From scratch | From scratch | Gentoo-derived | Ubuntu, Rocky, AlmaLinux, openSUSE, ... | NixOS unstable | NixOS stable |
+| Build | One Dockerfile, 4971 lines, 306 `FROM` stages | `siderolabs/pkgs` and `bldr` (to verify) | Portage SDK, `flatcar/scripts` | `apt` or `dnf`, then kairos-init | Nix flake and Go tools | one Nix flake |
+| libc | musl | musl (to verify) | glibc | glibc | glibc | glibc |
+| Init | systemd | `machined` | systemd | systemd | systemd | systemd |
+| Shell and SSH | yes | no, API only | yes | yes | no, API only | yes |
+| Kubernetes | k3s, k0s | Talos's own | kubeadm through Ignition | k3s, k0s | its own static pods | kubeadm through cloud-init |
+| Mandatory access control | none | to verify | SELinux | SELinux on RHEL and SUSE only | IPE for modules only | AppArmor |
+| Security fixes from | Kairos team | Sidero | Flatcar team | Distribution vendor | nixpkgs and one maintainer | nixpkgs and us |
 
 - Not Hadron: its build method, and NVIDIA on musl only works by copying
   a glibc from Ubuntu next to the driver
@@ -22,6 +25,9 @@ was not checked against source code or a running system.
   also turns module signing off).
 - Not Talos: we want something more standard (shell, SSH, systemd, glibc).
 - Not Flatcar: changing it means forking its SDK.
+- Not chalkos: no Cluster API, cloud-init, RAID, LVM, network boot or
+  OpenStack, and one maintainer on a ten-week-old project. Some of its
+  choices were taken ([below](#chalkos)).
 
 ## Base distribution
 
@@ -73,19 +79,26 @@ distributions below on 2026-12-11, and moved to NixOS without Kairos
 
 ## NixOS
 
-nixpkgs `23fe1d4c` (2026-12-11). What we use and where it is:
+nixpkgs `23fe1d4c` (master, 2026-12-11), unless a line names
+`nixos-26.11` (`4d32be5e`, 2026-12-08), the branch we pin. Line numbers
+from master: to re-check on `nixos-26.11`, M1. What we use and where it
+is:
 
 | Need | nixpkgs | Note |
 |---|---|---|
 | Minimal, immutable node | `nixos/modules/profiles/minimal.nix`, `profiles/image-based-appliance.nix` (`nix.enable = false`, `system.switch.enable = false`) | |
 | Read-only store | `boot.nixStoreMountOpts` (`nixos/modules/system/boot/stage-2.nix:63-70`) | Superseded by the dm-verity store image (D26, [below](#store-integrity-options)) |
-| Read-only `/etc` | `system.etc.overlay` (`nixos/modules/system/etc/etc.nix:98-121`) | marked experimental; not used |
+| No Perl at boot | `nixos/modules/profiles/perlless.nix` (`nixos-26.11`): `system.etc.overlay.enable`, `services.userborn.enable`, `system.forbiddenDependenciesRegexes = [ "perl" ]` | D35. Tested by `nixosTests.activation-perlless` |
+| `/etc` as an overlay | `system.etc.overlay` (`nixos/modules/system/etc/etc.nix:98-121`), `mutable` defaults to `true` (`:110-112`) | marked experimental (`:105`); used through the profile (D35, to verify, M1) |
+| Users without Perl | `services.userborn` (`nixos/modules/services/system/userborn.nix:101,226`), mutable users kept | tested by `nixosTests.userborn-mutable-users` |
+| Closure guard | `system.forbiddenDependenciesRegexes` (`nixos/modules/system/activation/top-level.nix:359-368`) | build fails if a forbidden store path is in the closure |
+| Release in `/etc/os-release` | `system.image.id`, `system.image.version` (`nixos/modules/misc/version.nix`) → `IMAGE_ID`, `IMAGE_VERSION` | |
 | cloud-init | `nixos/modules/services/system/cloud-init.nix`, upstream cloud-init with a `nixos` distribution class (`pkgs/by-name/cl/cloud-init/0001-add-nixos-support.patch`) | default modules include `write-files`, `users-groups`, `bootcmd`, `runcmd`, `disk_setup`, `mounts`; network rendered for systemd-networkd (`cloud-init.nix:122-123`) |
-| Kubernetes | `pkgs/by-name/ku/kubernetes/package.nix` (1.37.3), builds `cmd/kubeadm` | the NixOS Kubernetes module (`services.kubernetes`) has its own PKI and no kubeadm path: not used |
+| Kubernetes | `pkgs/by-name/ku/kubernetes/package.nix` (1.37.3 on master, 1.37.2 on `nixos-26.11`), builds `cmd/kubeadm` | the NixOS Kubernetes module (`services.kubernetes`) has its own PKI and no kubeadm path: not used |
 | containerd | `virtualisation.containerd` | |
 | RAID, LUKS, TPM | `boot.swraid` (`nixos/modules/tasks/swraid.nix`), `nixos/modules/system/boot/luksroot.nix` (TPM token in the initrd, `:366`), `systemd-cryptenroll` | |
 | Unlock without a TPM | `nixos/modules/system/boot/clevis.nix` (Tang) | later option |
-| Disk images | `nixos/modules/image/repart.nix`, `boot.initrd.systemd.repart` | virtual machines |
+| Disk images | `nixos/modules/image/repart.nix`, `boot.initrd.systemd.repart`; `split` writes partitions to their own files (`:174-194`), `seed` fixes partition identifiers (`repart-image.nix:176`) | virtual machines; the bare metal store image |
 | Network boot | `nixos/modules/installer/netboot/` | the installer |
 | Audit | `nixos/modules/security/auditd.nix`: freeform `security.auditd.settings`, plugins | |
 | AppArmor | `nixos/modules/security/apparmor.nix`: `policies`, `killUnconfinedConfinables` | few profiles shipped; nothing in the containerd module or package |
@@ -93,6 +106,8 @@ nixpkgs `23fe1d4c` (2026-12-11). What we use and where it is:
 | Compiler hardening | `pkgs/build-support/bintools-wrapper/default.nix:47-60`: `bindnow`, `fortify3`, `stackclashprotection`, `stackprotector`, `relro`, `zerocallusedregs` | on by default |
 | Hardening profile | `profiles/hardened.nix` is a removal notice since 26.05 | our own module instead |
 | Minimal container images | `dockerTools.buildLayeredImage`, `nix2container` | for later |
+| Advisories | NixOS security tracker (`NixOS/nix-security-tracker` `3147cec5`, `tracker.security.nixos.org`): advisories linked to nixpkgs packages, a feed per package, an API | D22 |
+| Channel gate | `NixOS/infra` `c8df449`, `channels.nix:42-46`; nixpkgs `nixos/release-combined.nix:71-150` | the tests a channel waits for; ours are not among them (R24) |
 
 - **Not a standard file layout**: no `/usr`, no package database. Tools
   that query rpm or dpkg, or edit `/etc` files in place, do not apply.
@@ -104,11 +119,23 @@ nixpkgs `23fe1d4c` (2026-12-11). What we use and where it is:
 - **Support**: a stable release every six months (May, November), each
   supported about seven months (R5).
 - Related tools, outside nixpkgs' modules: `disko` 1.13.0 and
-  `nixos-anywhere` 1.14.0 (both packaged in nixpkgs), lanzaboote (below).
+  `nixos-anywhere` 1.14.0 (both packaged in nixpkgs). lanzaboote was
+  used, then dropped ([below](#lanzaboote)).
+- **Looked at, not used**:
+  - `profiles/bashless.nix`: also turns off the firewall's scripts, sudo's
+    wrappers and kexec; too much at once before M1. Revisit after D35
+    works.
+  - `nixos-init`, the Rust replacement of stage 2: needs the `/etc`
+    overlay and userborn first. Revisit with D35.
+  - `nixos/modules/virtualisation/openstack-config.nix`: uses
+    `amazon-init`, not cloud-init; our OpenStack module is our own.
+  - RFCs 0080 (nixos-init), 0085, 0089 (`meta.sourceProvenance`, used in
+    the bill of materials), 0125, and the open cache key rotation
+    proposal (RFC 0149, R8).
 
 ## Why not Kairos
 
-Findings from `kairos-io/kairos` and `kairos-io/kairos-docs` `048d624`,
+History. Findings from `kairos-io/kairos` and `kairos-io/kairos-docs` `048d624`,
 when the design was Gentoo with Kairos:
 
 - **kairos-init needs a known distribution**: `/etc/os-release` `ID` or
@@ -171,6 +198,13 @@ packages, does all of this as designed (D4).
 
 ## lanzaboote
 
+History: chosen for the boot chain until 2026-12-12, then dropped for a
+unified kernel image built by nixpkgs (D7). Its stub's cmdline comes from
+the system's boot specification, which cannot hold the hash of the store
+image the system is part of; nixpkgs builds its unified kernel image after
+the store image, with that hash. Its handling of generations is unused
+with one system per machine (D12).
+
 `nix-community/lanzaboote` `69c7f74` (2026-11-14), about 2000 stars,
 maintained.
 
@@ -193,6 +227,70 @@ maintained.
   4 generations on the ESP; PCRs 1 to 3 "might be flaky"
   (`docs/how-to-guides/enable-measured-boot.md`). `autoCryptenroll`
   re-enrolls a LUKS2 volume with `systemd-cryptenroll --wipe-slot=tpm2`.
+
+## chalkos
+
+`chalkos-dev/chalkos` `5d607e1b` and `chalkos-dev/chalkos-k8s` `2f45d8a`,
+read 2026-12-12. An image-based NixOS for Kubernetes, managed through an
+API, Apache-2.0.
+
+- **Health**: first commit 2026-10-05; 3124 commits, 3056 by one person;
+  v0.35.0, 30 releases in three weeks; 27 stars. About 46 commits a day
+  at every hour of the night, which suggests heavy use of agents. Follows
+  `nixos-unstable`.
+- **Boot**: systemd-boot and a unified kernel image built by nixpkgs,
+  whose cmdline gets `usrhash=` from the store image
+  (`modules/node/base/module-policy.nix:73-107`). Images are signed after
+  the build by its own tool. The store is nixpkgs' `verityStore`, EROFS
+  with `-b 4096 -zzstd,level=9 -C65536` and 4 KiB verity blocks for 4Kn
+  disks (`modules/node/base/disk.nix:138-179`). This is our D7 and D26
+  on nixpkgs, without lanzaboote.
+- **Updates**: two slots, A and B, with boot counting and rollback; the
+  disk key sealed to PCR 7 only, whose limits it lists itself (an older
+  signed image still unseals; `docs/how-it-works/node/security.md:413-425`).
+- **Disk**: one disk, no RAID, no LVM (its installer deactivates LVM).
+- **Kubernetes**: its own static pods for the control plane, no kubeadm,
+  no Cluster API, no cloud-init; kubelet built from source per minor
+  (`chalkos-k8s` `modules/k8s/releases.nix`). Flannel, or none.
+- **Hardening**: stock nixpkgs kernel; IPE module policy; `noexec` on
+  `/`, `/run`, `/dev`, `/dev/shm` with declared exceptions; a build
+  check that every unit has a capability bounding set
+  (`nix/checks/hardening.nix:374-414`). Few sysctls, no audit rules, no
+  AppArmor, no CIS or STIG claim.
+- **Tests**: boot tests in Go under QEMU with OVMF, Secure Boot and a
+  software TPM (`pkg/lab`).
+- **Taken**: the unified kernel image route (D7), the IPE module policy
+  (D40), the `noexec` mounts (D41), the unit check (D42). As ideas and
+  settings, not code: its project is too young to depend on.
+- **Not taken**: A/B slots (we replace machines, D12), no shell (D28),
+  PCR 7 only (we add PCR 15, D8), immutable `/etc` (cloud-init needs
+  ours writable, D35), its own bootstrap (we use Cluster API).
+
+## NVIDIA
+
+For D18, which comes after the first releases. Findings in nixpkgs
+(`pkgs/os-specific/linux/nvidia-x11/default.nix`):
+
+- Data center branches `dc_580` (580.196.07, the default `dc`), `dc_590`,
+  `dc_570`; production 620.85.02. Data center drivers are x86_64 only.
+- `hardware.nvidia.open = true` for the open kernel modules;
+  `hardware.nvidia.datacenter.enable` adds fabric manager.
+- `hardware.nvidia-container-toolkit` generates CDI specifications for
+  containerd.
+- Licence: `unfreeRedistributable`, and nixpkgs requires accepting
+  NVIDIA's licence explicitly (`acceptLicense`,
+  `pkgs/os-specific/linux/nvidia-x11/generic.nix:119`). nixpkgs patches the
+  binaries' library paths: read the licence before publishing images with
+  the driver outside the company.
+- Module signatures: the NVIDIA modules join the system's module tree, so
+  their certificates are embedded like the others (to verify with
+  `rebuildImage`, at NVIDIA time).
+- In Kubernetes: NVIDIA's GPU Operator with `driver.enabled=false` and
+  `toolkit.enabled=false`: its driver container compiles modules on the
+  node, which signature enforcement forbids.
+- A separate flavour, `nodeMetalNvidia-*`, so other nodes carry no GPU
+  code.
+- IOMMU strict mode with GPUs: to measure then.
 
 ## OVHcloud Public Cloud machines
 
@@ -223,7 +321,7 @@ For bare metal with RAID10 on every server (D9, D10):
 |---|---|
 | Write a whole disk image built offline (`systemd-repart`, as Tinkerbell's `image2disk` or Ironic do) | No: an image describes one disk's partitions. RAID10 spans every disk and must be created on the machine, so the installer partitions anyway |
 | PXE installer: disko, then `nixos-install --system` of the release's store path | First choice, replaced by the next row: the installer needed Nix and our cache key, and the installed store, once on disk, was checked by nothing |
-| **PXE installer: disko, then the release's store image written to a volume and checked with dm-verity** | **Chosen** (D26). disko declares the layout (`example/luks-on-mdadm.nix`, `example/boot-raid1.nix`); the image is a partition, not a disk, so it fits inside the RAID10 and LUKS; its hash is in the signed stub; nothing is built or substituted on the machine |
+| **PXE installer: disko, then the release's store image written to a volume and checked with dm-verity** | **Chosen** (D26). disko declares the layout (`example/luks-on-mdadm.nix`, `example/boot-raid1.nix`); the image is a partition, not a disk, so it fits inside the RAID10 and LUKS; its hash is in the signed unified kernel image; nothing is built or substituted on the machine |
 | `nixos-anywhere` over SSH from OVHcloud's rescue mode | Fallback, in part: its kexec into our installer from rescue mode, then our own steps |
 | A/B partitions with `systemd-sysupdate` | No: machines are replaced, never updated (D12) |
 | Run from RAM over PXE | No: the system is whatever the PXE server serves at the next reboot, which breaks Cluster API's rule that a Machine's version is fixed; and the root costs memory |
@@ -240,16 +338,17 @@ imported as code; values are copied with a comment naming the source.
 | Source | What it is | Verdict |
 |---|---|---|
 | Kernel Self Protection Project (KSPP) recommended settings | The kernel community's list of options, cmdline and sysctls | Main reference. Deviations where it breaks a node: `ptrace_scope` 2 not 3, `proc_mem.force_override=ptrace`, `oops_limit` 100 not 1, user namespaces kept |
-| `a13xp0p0v/kernel-hardening-checker` (in nixpkgs) | Checks a configuration, cmdline and sysctls against KSPP, CLIP OS, grsecurity and others | Our CI check, with a waivers file. Its exit code does not reflect failures (to verify): read its JSON. It has no `rp_filter` checks |
+| `a13xp0p0v/kernel-hardening-checker` (in nixpkgs) | Checks a configuration, cmdline and sysctls against KSPP, CLIP OS, grsecurity and others | Our CI check, with a waivers file. Its exit code may not reflect failures (to verify, M2): read its JSON. It has no `rp_filter` checks |
 | DISA Anduril NixOS STIG V1R3 (benchmark date 30 September 2026, 103 rules: 11 category I, 91 category II, 1 category III) | The only published benchmark written for NixOS | Second reference (D6). Cannot hold on a node: FIPS mode (V-268168, category I), immutable users (V-268138), USBGuard, AIDE, cron, journal upload, DoD certificates, counter-mode ciphers only |
 | `nealfennimore/nixos-stig-anduril` `01b8a35` | Community NixOS modules for that STIG: 83 of 103 rules, no switch per rule, one author | Read, not imported: no license, follows nixos-unstable |
-| `cynicsketch/nix-mineral` `337dbff` | Hardening module, alpha, GPL-3.0 | Values read, code not copied (GPL). Desktop threat model; breaks nodes: `ip_forward` 0, `rp_filter` 1, `noexec` bind mounts on `/var`, `drop_gratuitous_arp`, `tcp_sack` 0, DNSSEC, `ptrace_scope` 3 forced |
+| `cynicsketch/nix-mineral` `337dbff` | Hardening module, alpha, GPL-3.0 | Values read, code not copied (GPL). Desktop threat model; breaks nodes: `ip_forward` 0, `rp_filter` 1, `noexec` bind mounts on the whole of `/var` (we keep the container paths executable, D41), `drop_gratuitous_arp`, `tcp_sack` 0, DNSSEC, `ptrace_scope` 3 forced |
 | NixOS wiki, Hardening page (revision 35728) | The old `profiles/hardened.nix` as snippets | Its `bpf_jit_enable` off and `rp_filter` 1 break Cilium |
 | nixpkgs `profiles/hardened.nix` | Removed in 26.05 (`rl-2605.section.md:214-219`), with `linux_hardened`; `security.unprivilegedUsernsClone` removed in 26.11 | Gone. Remaining options we use: `security.apparmor`, `security.auditd`. Not `security.protectKernelImage`: kexec is not built ([HARDENING](HARDENING.md#kernel-options)) |
 | Cilium source (`pkg/datapath/linux/requirements.go`, `pkg/datapath/loader/base.go`, `pkg/datapath/linux/sysctl/cell.go`) | What Cilium needs and writes: JIT on, unprivileged BPF off, `rp_filter` 0 on `all` and its interfaces, re-applied every 10 minutes | Constraints we follow |
 | kubelet `protectKernelDefaults` (`pkg/kubelet/cm/container_manager_linux.go:497-504`) | Six sysctls kubelet refuses to start without | Exact values |
 | Our Fedora CoreOS node image (`spnngl/images`, `bootc/fedora-coreos`) | Production settings and the lessons behind them | Node settings ported ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)); its failures listed as values not to use |
 | [SFEIR Institute: kernel hardening for Kubernetes](https://institute.sfeir.com/en/kubernetes-training/hardening-kernel-security-kubernetes/) and [Kubernetes: Linux kernel security constraints](https://kubernetes.io/docs/concepts/security/linux-kernel-security-constraints/) | Articles | `ip_forward` 0 and `rp_filter` 1 in the article are wrong for nodes; Kubernetes recommends seccomp `RuntimeDefault` for every pod, which we set |
+| `chalkos-dev/chalkos` `5d607e1b` | Image-based NixOS for Kubernetes ([above](#chalkos)) | Ideas taken: IPE module policy, `noexec` mounts, unit capability check (D40 to D42) |
 | `CISOfy/lynis` 3.1.7 (in nixpkgs) | Host audit tool, no distribution package database needed | A check in our tests, not a benchmark ([SECURITY](SECURITY.md#checks)) |
 
 ## Disk encryption attack
@@ -261,19 +360,20 @@ with one of known passphrase and the same identifiers, let the signed
 initrd boot the attacker's root, which asks the TPM for the real key.
 Our answer, PCR 15: [SECURITY](SECURITY.md#disk-encryption).
 
-- systemd (versions to verify against systemd's NEWS):
+- systemd (versions from systemd's NEWS, to verify, M3):
   `tpm2-measure-pcr=` in crypttab since 253; `fixate-volume-key=` since
   260 (needs the key's hash in the signed initrd: one image per machine,
   so not for us); `tpm2-measure-bank=` deprecated in 262.
-- nixpkgs runs systemd 262 (to verify) and has no option for PCR 15
-  (`nixos/modules/system/boot/systemd/tpm2.nix:37`); the crypttab option
+- `nixos-26.11` ships systemd 262.2
+  (`pkgs/os-specific/linux/systemd/default.nix:217`) and has no option for
+  PCR 15 (`nixos/modules/system/boot/systemd/tpm2.nix:37`); the crypttab option
   passes through `boot.initrd.luks.devices.<name>.crypttabExtraOpts`.
   A community module (`forge.lel.lol/patrick/nix-config`,
   `modules/ensure-pcr.nix`) checks a per-machine value instead.
-- `systemd-pcrlock` and `systemd-pcrosseparator` (name to verify) were
-  not chosen: the first
-  limits the number of generations and is fragile on some firmware, the
-  second changes PCR 7's value.
+- `systemd-pcrlock` and `systemd-pcrosseparator` were not chosen: the
+  first limits the number of generations and is fragile on some firmware;
+  the second measures a separator into PCRs 0 to 7, 9 and 12 to 14, which
+  changes PCR 7's value.
 - Predicting PCR 7 for the node from the installer (to seal at install
   time rather than on first boot) is possible by replaying the event log
   with the node certificate, but breaks on option ROMs, firmware updates
@@ -294,14 +394,15 @@ nodes.
 ## Store integrity options
 
 What checks the system's files after Secure Boot has checked the kernel
-(D26):
+(D26). How the chosen one works: [SECURITY](SECURITY.md#store-integrity).
 
 | Option | Verdict |
 |---|---|
 | `/nix/store` mounted read only (NixOS default) | Not enough: root remounts it, and an offline attacker with the disk changes it |
 | AIDE, or IMA appraisal | No: AIDE scans periodically and is changed by whoever it watches; IMA needs a signature on every file and a policy, which NixOS does not provide |
 | fs-verity per file | No: per file, and checked only if something asks |
-| **dm-verity on an EROFS image of the store** | **Chosen.** Every block checked at read against a hash tree whose root is in the signed stub. nixpkgs ships it: `image.repart.verityStore` (`nixos/modules/image/repart-verity-store.nix`, for `/usr` in a unified kernel image), `boot.initrd.nix-store-veritysetup.enable` (`nixos/modules/system/boot/nix-store-veritysetup.nix`, generator `nikstur/nix-store-veritysetup-generator`, reads `storehash=`), and a test that boots it (`nixos/tests/nix-store-veritysetup.nix`) |
+| **dm-verity on an EROFS image of the store, opened by systemd's generator from `usrhash=`** | **Chosen.** Every block checked at read against a hash tree whose root is in the signed unified kernel image. nixpkgs' `image.repart.verityStore` takes this route (`nixos/modules/image/repart-verity-store.nix:85-120,147-177`), tested by `nixos/tests/appliance-repart-image-verity-store.nix`. systemd's generator takes device paths (`systemd.verity_usr_data=`, `systemd.verity_usr_hash=`) and options (`systemd.verity_usr_options=`) from the cmdline (systemd v262.2 `src/veritysetup/veritysetup-generator.c:186-221`), so LVM volumes work |
+| dm-verity through `boot.initrd.nix-store-veritysetup` (`storehash=`) | No: its generator (`nikstur/nix-store-veritysetup-generator` 1.1.0) finds the data and hash only as GPT partitions whose UUIDs are the two halves of the hash (`rust/src/main.rs:33-41`), so never LVM volumes, and passes no verity options (`:123`) |
 | A/B images with `systemd-sysupdate` (as ParticleOS does) | No, the A/B part only: machines are replaced (D12), one image per machine |
 
 ## Ephemeral root
@@ -333,8 +434,8 @@ on NixOS's activation scripts.
   `nixos/modules/system/boot/nix-store-veritysetup.nix`,
   `nixos/tests/nix-store-veritysetup.nix`; time:
   `nixos/modules/services/networking/ntp/chrony.nix` (`enableNTS`).
-- Decisions D27 to D32, from upstream documentation, not yet read in
-  source (to verify): Cilium's WireGuard transparent encryption and host
+- Decisions D27 to D34, from upstream documentation, not yet read in
+  source (to verify, M4): Cilium's WireGuard transparent encryption and host
   firewall (`docs.cilium.io`, `security/network/encryption-wireguard`,
   `security/host-firewall`); chrony's `nts` and `ntsdumpdir` directives
   and the NTS servers of Cloudflare, Netnod and PTB; Vector's
@@ -348,9 +449,30 @@ on NixOS's activation scripts.
   `docs/security.md` (peer API, nodes authenticated by kubelet's client
   certificate), `docs/configuration.md` (`identity.certificate`,
   `identity.ca`).
+- NixOS organisation, read 2026-12-11: `NixOS/nixpkgs` `nixos-26.11`
+  `4d32be5e` (`nixos/modules/profiles/perlless.nix`, `bashless.nix`,
+  `nixos/modules/system/etc/etc.nix`, `nixos/modules/misc/version.nix`,
+  `nixos/modules/image/repart-verity-store.nix`,
+  `nixos/modules/tasks/swraid.nix`, `nixos/release-combined.nix`);
+  `NixOS/nix-security-tracker` `3147cec5`; `NixOS/infra` `c8df449`;
+  `NixOS/release-wiki` `8dcfd46` (end of life one month after the next
+  release); `NixOS/rfcs` `32c871c`; `NixOS/nix-installer-action`
+  `525a109`; `nikstur/nix-store-veritysetup-generator` 1.1.0;
+  `systemd/systemd` v262.2 `63511d72`
+  (`src/veritysetup/veritysetup-generator.c`, `veritysetup.c`).
 - `nix-community/lanzaboote`: `rust/tool/systemd/src/install.rs`
   (`assemble_kernel_cmdline`, the stub's cmdline from the boot
   specification).
+- Read 2026-12-12: `NixOS/nixpkgs` `nixos-26.11` `ff8c1669a`
+  (`nixos/modules/image/repart-verity-store.nix`,
+  `nixos/modules/system/boot/uki.nix`); `systemd/systemd` v262.2
+  (`src/boot/stub.c`, `src/boot/linux.c`, `src/sbsign/sbsign.c`);
+  `chalkos-dev/chalkos` `5d607e1b` (`modules/node/base/disk.nix`,
+  `module-policy.nix`, `appliance.nix`, `exec-paths.nix`,
+  `nix/checks/hardening.nix`, `docs/how-it-works/node/security.md`,
+  `storage.md`, `docs/get-started/decisions.md`);
+  `chalkos-dev/chalkos-k8s` `2f45d8a` (`README.md`,
+  `modules/k8s/releases.nix`, `containerd.nix`).
 - `NixOS/nixpkgs` `23fe1d4c`: `nixos/modules/profiles/`,
   `nixos/modules/system/boot/` (`stage-2.nix`, `luksroot.nix`,
   `clevis.nix`, `uki.nix`), `nixos/modules/system/etc/etc.nix`,

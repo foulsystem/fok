@@ -13,44 +13,47 @@ Status: design. Nothing is built yet.
 - Bare metal: PXE install onto RAID10, LUKS2 sealed in the TPM, Secure Boot
   with our own keys. Virtual machines: a disk image on OpenStack. On both,
   the system is a read-only image checked block by block (dm-verity).
-- Every fix is a new release, and Cluster API replaces the machines.
-
-The name: the Kerguelen Islands, kept from the project's first design.
+- Every fix is a new release, and Cluster API replaces the machines,
+  every week. Data on a node lives as long as its machine.
 
 ## Documentation
 
-| File | Content |
+| File | Read it when |
 |---|---|
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Every decision, one line each, with its reason |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Systems, boot, disk, installation, Kubernetes, network, observability, lifecycle |
-| [docs/BUILD.md](docs/BUILD.md) | Flake, kernel, binary caches, signing, scripts, CI |
-| [docs/SECURITY.md](docs/SECURITY.md) | Threats, Secure Boot, encryption, store integrity, network boot, AppArmor, access, supply chain, vulnerabilities, CIS, STIG |
-| [docs/HARDENING.md](docs/HARDENING.md) | Kernel options, command line, sysctls, `/proc` |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones, and what each must verify |
-| [docs/RISKS.md](docs/RISKS.md) | Risks, open questions, and the list of statements to verify |
-| [docs/RESEARCH.md](docs/RESEARCH.md) | Findings behind the decisions, rejected options, and sources |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | You need what was decided, why, and whether it is decided or proposed |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | You work on systems, boot, disks, installation, bootstrap data, Kubernetes, network, time, observability or lifecycle |
+| [docs/BUILD.md](docs/BUILD.md) | You work on the flake, the kernel build, caches, signing, scripts or CI |
+| [docs/SECURITY.md](docs/SECURITY.md) | You work on threats, Secure Boot, encryption, store integrity, network boot, AppArmor, access, supply chain, vulnerabilities, CIS or STIG |
+| [docs/HARDENING.md](docs/HARDENING.md) | You change a kernel option, cmdline argument, sysctl or `/proc` setting |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | You plan work, or need the milestone that checks a statement |
+| [docs/RISKS.md](docs/RISKS.md) | You need risks, open questions, or the statements still to verify |
+| [docs/RESEARCH.md](docs/RESEARCH.md) | You need the findings behind a decision, rejected options, or sources |
 
-Conventions in these documents: "(to verify)" marks a statement not yet
-checked against source code or a running system, collected in
-[RISKS](docs/RISKS.md#to-verify). "(proposed)" marks a decision not yet
-accepted; "accepted" or "Decided" with a date marks one the project's
-owner took. D, R and Q numbers are decisions, risks and open questions.
-Research date of the findings: 2026-12-11.
+D, R and Q numbers are decisions, risks and open questions. Findings date
+from 2026-12-11.
 
 ## Glossary
 
 | Term | Meaning |
 |---|---|
+| Release | One week's set of systems, one per Kubernetes minor and platform, with their store images and signed boot files |
+| Flavour | One system of a release: bare metal or OpenStack, for one Kubernetes minor |
 | Closure | A store path and every store path it depends on |
 | Toplevel | The store path of a whole NixOS system: kernel, initrd, `/etc`, units |
 | Store image | The release's `/nix/store` as one read-only EROFS file system image |
 | EROFS | Enhanced Read-Only File System, a compressed read-only Linux file system |
 | dm-verity | The kernel's block device checker: every block read is checked against a hash tree |
 | ESP | EFI System Partition, the FAT partition the firmware boots from |
-| Stub | lanzaboote's signed EFI program that checks and starts the kernel and initrd |
+| Unified kernel image | One signed EFI file holding systemd's stub, the kernel, the initrd and the cmdline |
+| IPE | Integrity Policy Enforcement, a kernel security module that allows actions by where a file comes from |
 | PCR | Platform Configuration Register of the TPM, a hash of what was measured during boot |
 | TPM | Trusted Platform Module, the chip that holds the disk key under a PCR policy |
 | `db`, `dbx`, `KEK`, `PK` | Secure Boot's allowed keys, forbidden hashes, key exchange keys, platform key |
+| Setup Mode | Firmware state with no platform key, in which anyone can enroll keys |
+| NoCloud | cloud-init's datasource that reads its data from local files |
+| CAPO | Cluster API Provider OpenStack |
+| MachineHealthCheck | Cluster API object that replaces machines whose node fails given conditions |
+| Spéculaire | Our image mirror and image signature checker, an NRI plugin (`spnngl/speculaire`) |
 | KSPP | Kernel Self Protection Project, the kernel's hardening recommendations |
 | CNI, CRI | Container Network Interface, Container Runtime Interface |
 | NRI | Node Resource Interface, containerd's plugin interface, called on each container creation |
