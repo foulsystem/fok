@@ -32,8 +32,8 @@ TPM through image properties: to verify, M4 (risk R17).
 
 ## Secure Boot
 
-systemd-boot and a unified kernel image, both signed in CI (D7,
-[ARCHITECTURE](ARCHITECTURE.md#boot)).
+The firmware starts a unified kernel image signed in CI, with no boot
+loader (D7, [ARCHITECTURE](ARCHITECTURE.md#boot)).
 
 | Key | Holds | Lives |
 |---|---|---|
@@ -58,11 +58,12 @@ systemd-boot and a unified kernel image, both signed in CI (D7,
   servers are installed by our provider as soon as they are delivered.
 - Firmware setup is reachable from the OVHcloud console. Turning Secure
   Boot off there changes PCR 7: the disk stays closed.
-- systemd-boot: `editor no` (set explicitly: nixpkgs defaults to yes,
-  `systemd-boot.nix:208-209`), `timeout 0`. The kernel, initrd and cmdline
-  are inside the signed unified kernel image, and under Secure Boot
-  systemd's stub ignores any cmdline the boot loader passes: it uses its
-  own (systemd v262.2 `src/boot/stub.c:1156`).
+- No boot loader, so no menu and no cmdline editor. The kernel, initrd
+  and cmdline are inside the signed unified kernel image, and under
+  Secure Boot systemd's stub ignores any cmdline a boot entry passes: it
+  uses its own (systemd v262.2 `src/boot/stub.c:1156`). Root on a node
+  can still change the firmware boot entries; they can only name signed
+  programs, the same exposure as root replacing the file on the ESP.
 
 ## Disk encryption
 
@@ -79,7 +80,7 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   this boot. Firmware updates change PCR 0 and 2, and usually not PCR 7,
   so they do not lock the disk; an update that changes `db`, `dbx` or how
   the firmware measures does (to verify per OVHcloud range, M6). Not
-  bound: PCR 4 (boot loader and unified kernel image) and PCR 11 (the
+  bound: PCR 4 (the unified kernel image) and PCR 11 (the
   image's sections, measured by systemd's stub). Binding them ties the
   disk to one release, and a new release changes them; not needed with
   one system per machine, since PCR 7 already names our key.
@@ -110,9 +111,8 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
     "TODO: pcrextend, pcrfs, pcrmachine"): our module, proposed upstream.
 - **Two `db` keys**: what separates the node from the installer in PCR 7.
   Reading edk2 (`DxeImageVerificationLib`): PCR 7 gets one authority event
-  per `db` certificate that verified an image. systemd-boot and the unified kernel
-  image, both signed with the node key, leave the node certificate; the
-  kernel inside, started by systemd's stub without the firmware's loader
+  per `db` certificate that verified an image. The unified kernel image, signed
+  with the node key, leaves the node certificate; the kernel inside, started by systemd's stub without the firmware's loader
   when there is no shim, adds none (systemd v262.2 `src/boot/linux.c:248`). So the two differ (to
   verify, M3). Option ROMs verified by
   Microsoft's certificate add their own events, which is why the TPM is
@@ -153,8 +153,7 @@ Secure Boot covers every file of the system, not only the kernel and
 initrd:
 
 ```
- firmware -> systemd-boot (signed)
-   -> unified kernel image (signed: kernel, initrd, cmdline with usrhash=)
+ firmware -> unified kernel image (signed: kernel, initrd, cmdline with usrhash=)
    -> /nix/store (dm-verity, usrhash)
 ```
 
@@ -210,8 +209,8 @@ D11. The chain on bare metal:
 ```
  firmware PXE -> iPXE -> our installer (signed) -> store image
    (checked against the hash in the signed unified kernel image)
-   -> reboot from disk: systemd-boot (signed)
-   -> unified kernel image (signed) -> /nix/store (dm-verity)
+   -> reboot from disk: unified kernel image (signed)
+   -> /nix/store (dm-verity)
 ```
 
 1. **Firmware to iPXE**: under Secure Boot, the firmware runs only an iPXE
@@ -356,7 +355,7 @@ How each area maps to NixOS:
 | Separate partitions and their mount options | LVM volumes and tmpfs ([ARCHITECTURE](ARCHITECTURE.md#disk-layout)); `/dev/shm` remounted `noexec` | Stricter: `/`, `/run`, `/dev`, `/var` and `/home` are `noexec` too, with listed exceptions (D41, [HARDENING](HARDENING.md#executable-mounts)) |
 | Package manager and its keys | Nodes and the installer have no Nix (D12, D26); the installer trusts only the hash in the release's signed unified kernel image | Adapted: the check is our build, not the node |
 | File integrity (AIDE) | dm-verity on `/nix/store` and the base of `/etc` ([above](#store-integrity)): every read checked against a hash in the signed unified kernel image | Adapted: stronger than AIDE's periodic scan. `/etc`'s upper layer and `/var` not covered (R10) |
-| Boot loader | Secure Boot, `editor no`, `timeout 0` | Adapted: CIS asks for a GRUB password; systemd-boot has none |
+| Boot loader | No boot loader: the firmware starts the signed unified kernel image (D7) | Adapted: CIS asks for a GRUB password; there is no menu or editor to protect |
 | Core dumps, ASLR, ptrace, other sysctls | `systemd.coredump` `Storage=none`, `boot.kernel.sysctl` ([HARDENING](HARDENING.md#sysctls)) | |
 | `/proc` of other users | `hidepid=invisible` ([HARDENING](HARDENING.md#proc)) | Not in CIS; KSPP and STIG |
 | Mandatory access control | AppArmor (above) | |

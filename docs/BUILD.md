@@ -81,7 +81,7 @@ stable releases, which reach us with the weekly `flake.lock` update.
 | What | Key | Where it signs |
 |---|---|---|
 | Store paths in our cache | our Nix signing key | publishing job |
-| Node ESP content: systemd-boot and the unified kernel image, whose cmdline holds the store image's `usrhash=` | our node `db` key | publishing job, `systemd-sbsign` on the files Nix built ([ARCHITECTURE](ARCHITECTURE.md#boot)) |
+| Node unified kernel image, whose cmdline holds the store image's `usrhash=` | our node `db` key | publishing job, `systemd-sbsign` on the files Nix built ([ARCHITECTURE](ARCHITECTURE.md#boot)) |
 | The IPE policy inside the node's unified kernel image (D40) | our node `db` key | publishing job, before the image itself is signed ([HARDENING](HARDENING.md#module-loading-policy)) |
 | Installer unified kernel image, our iPXE build | our installer `db` key | publishing job, `systemd-sbsign` on the file Nix built |
 | Glance images, release manifests | cosign, keyless, GitHub's identity | publishing job |

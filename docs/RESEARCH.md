@@ -243,8 +243,8 @@ API, Apache-2.0.
   (`modules/node/base/module-policy.nix:73-107`). Images are signed after
   the build by its own tool. The store is nixpkgs' `verityStore`, EROFS
   with `-b 4096 -zzstd,level=9 -C65536` and 4 KiB verity blocks for 4Kn
-  disks (`modules/node/base/disk.nix:138-179`). This is our D7 and D26
-  on nixpkgs, without lanzaboote.
+  disks (`modules/node/base/disk.nix:138-179`). This is our D26, and
+  our D7 without systemd-boot: we boot the image directly.
 - **Updates**: two slots, A and B, with boot counting and rollback; the
   disk key sealed to PCR 7 only, whose limits it lists itself (an older
   signed image still unseals; `docs/how-it-works/node/security.md:413-425`).

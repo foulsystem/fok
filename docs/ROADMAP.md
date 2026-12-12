@@ -89,7 +89,9 @@ Done when, in boot tests under OVMF with Secure Boot and a software TPM:
 - one changed byte in the store image panics the machine, and the panic's
   log is in the next boot's journal (D36);
 - an unsigned or changed unified kernel image does not boot, nor does a
-  cmdline passed by the boot loader take effect;
+  cmdline passed by a firmware boot entry take effect;
+- the firmware boots the image from the removable path with no boot
+  entry, and from the entry the installer writes;
   `/sys/kernel/security/lockdown` reads `integrity`;
 - the disk opens under the node key, stays closed under the installer key
   (D8), and a replaced LUKS header halts the boot (R16);

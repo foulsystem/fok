@@ -66,10 +66,14 @@ node: to verify, M1. If it fails, `/etc` stays NixOS's generated one
 
 ## Boot
 
-UEFI only (D7): systemd-boot, then one **unified kernel image**: a single
-EFI file holding systemd's stub, the kernel, the initrd and the cmdline.
-Both EFI files are signed with our Secure Boot key, so the signature
+UEFI only, no boot loader (D7): the firmware starts one **unified kernel
+image**, a single EFI file holding systemd's stub, the kernel, the initrd
+and the cmdline. It is signed with our Secure Boot key, so the signature
 covers the kernel, the initrd and the cmdline at once.
+
+```
+ firmware -> unified kernel image (signed) -> /nix/store (dm-verity)
+```
 
 - **Built by nixpkgs**: `image.repart.verityStore` builds the store
   image first, then the unified kernel image with `ukify`, its cmdline
@@ -79,19 +83,28 @@ covers the kernel, the initrd and the cmdline at once.
   there too. chalkos builds its image the same way
   ([RESEARCH](RESEARCH.md#chalkos)).
 - **Signed in CI, not on the machine** (D7): the publishing job signs
-  systemd-boot and the unified kernel image with `systemd-sbsign` and our
-  node key. No private key on nodes: root on a node cannot sign anything,
-  and our installer still boots for the next reinstall. The release's ESP
-  content: systemd-boot at the removable path (`/EFI/BOOT/BOOTX64.EFI` on
-  amd64), `loader.conf`, and
-  the image in `/EFI/Linux/`.
+  the unified kernel image with `systemd-sbsign` and our node key. No
+  private key on nodes: root on a node cannot sign anything, and our
+  installer still boots for the next reinstall.
+- **No boot loader**: one system per machine (D12), so no menu, no
+  generations, no boot counting. The release's ESP content is the image
+  alone, at the removable path (`/EFI/BOOT/BOOTX64.EFI` on amd64), which
+  firmware boots from any disk without a boot entry. nixpkgs' own test
+  boots it there (`nixos/tests/appliance-repart-image-verity-store.nix:34-35`:
+  `image.repart.verityStore.ukiPath`). What a boot loader would add,
+  systemd's stub already does alone: it loads the random seed from the
+  ESP (systemd v262.2 `src/boot/stub.c:698-719`) and sets
+  `LoaderDevicePartUUID` (`src/boot/export-vars.c:17-20`).
+- Not the kernel's own EFI stub without the unified kernel image: its
+  initrd and cmdline would come from outside the signed file.
 - No lanzaboote (D7, [RESEARCH](RESEARCH.md#lanzaboote)): it puts the
   kernel and initrd next to its stub, to share them between generations.
-  We have one system per machine.
-- The installer copies that content to every disk's ESP and adds a
-  firmware boot entry per disk.
-- `loader.conf`: `timeout 0`, `editor no`. One system per machine (D12),
-  so one menu entry.
+- The installer copies the image to every disk's ESP and adds a firmware
+  boot entry per disk with `efibootmgr`, which writes EFI variables from
+  Linux. The entry carries no cmdline. The removable path stays the
+  fallback when firmware drops entries, as some does after a firmware
+  update. Nodes never change their boot entries: a new release is a new
+  machine (D12).
 - **Secure Boot** on bare metal, with our own keys, enrolled by the
   installer ([Installation](#installation)); which keys and why:
   [SECURITY](SECURITY.md#secure-boot).
@@ -102,8 +115,10 @@ covers the kernel, the initrd and the cmdline at once.
   `usrhash=` and its device arguments (D26), `panic=10` (D36), the
   hardening arguments ([HARDENING](HARDENING.md#command-line)), serial
   console for the BMC and QEMU, no `rd.shell`. Under Secure Boot, systemd's
-  stub ignores any cmdline the boot loader passes when the image carries
-  its own (systemd v262.2 `src/boot/stub.c:1156`).
+  stub ignores any cmdline passed by a boot entry when the image carries
+  its own (systemd v262.2 `src/boot/stub.c:1156`). Without Secure Boot,
+  in virtual machines, it uses a passed one: whoever can edit the
+  virtual machine's boot entries can change its cmdline (R17).
 - **Microcode and firmware**: `hardware.cpu.amd.updateMicrocode` and
   `hardware.cpu.intel.updateMicrocode` (off by default in NixOS) put the
   microcode first in the initrd; `hardware.firmware = [ pkgs.linux-firmware ]`
@@ -212,8 +227,8 @@ unified kernel image (D26). Options considered:
    `veritysetup verify` against the `usrhash=` in its cmdline
    ([SECURITY](SECURITY.md#store-integrity)). Nothing is built or
    substituted on the machine; no Nix in the installer.
-6. It copies the release's signed ESP content to every ESP and creates the
-   firmware boot entries.
+6. It copies the release's signed unified kernel image to every ESP and
+   creates the firmware boot entries.
 7. It writes the bootstrap data as a NoCloud seed
    (`/var/lib/cloud/seed/nocloud/`: `meta-data`, `user-data`, and
    `network-config` for the network of Q11), inside the encrypted disk.
