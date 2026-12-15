@@ -2,7 +2,7 @@
 
 Milestones in order, except M0, which runs alongside M1. Each one ends
 with something booted and tested. Its done-when is the checklist: every
-item is a check run in CI or an answer recorded in a document, and a
+item is a check run in CI, a test run by hand with its result recorded, or an answer recorded in a document, and a
 risk listed there has its mitigation tested. Every milestone also closes
 the rows of [RISKS](RISKS.md#to-verify) marked with it: each verified
 (mark removed, source cited) or moved to a later milestone with its
@@ -16,14 +16,15 @@ TPM and no provider of our own.
 
 Alongside M1, because a failure here changes the boot design (R4). On one
 server of each range we use, by hand through the OVHcloud API, with a
-throwaway signed EFI program and test keys.
+stock NixOS unified kernel image signed with test keys.
 
 Done when:
 
 - the server boots our custom iPXE script, and the API points it back at
   its disks;
-- test keys enroll from Setup Mode, and the signed program boots under
-  them, through OVHcloud's iPXE or our own;
+- test keys enroll from Setup Mode, and the signed image boots under
+  them, initrd included, from the removable path and from a boot entry;
+  OVHcloud's iPXE or our own boots under them;
 - R4 is updated with what each range accepts, and the fallback chosen if
   one refuses.
 
@@ -47,7 +48,8 @@ Done when, in a NixOS test in `checks`, in CI on amd64:
   and the node boots with the `/etc` overlay and `userborn`; or D35 is
   dropped with its reason;
 - the nixpkgs tests of R24 pass on the pinned nixpkgs;
-- closure size, build time and kernel build time are recorded.
+- closure size, build time, kernel build time and the memory bandwidth
+  cost of `init_on_free=1` are recorded.
 
 ## M2: hardening and its checks
 
@@ -67,8 +69,6 @@ Done when:
 - Q7 is decided from a Cilium benchmark with `bpf_jit_harden` 0 and 2,
   and HARDENING holds the value;
 - Q10 is answered from one run of the CIS automated checks;
-- with its policy signed by a test key, IPE refuses a module copied from
-  outside the store image and loads the store's own (D40);
 - the two-node cluster of M1 runs with the `noexec` mounts and their
   listed exceptions, and a program written to `/var/tmp`, `/` or `/run`
   does not run (D41);
@@ -88,6 +88,9 @@ Done when, in boot tests under OVMF with Secure Boot and a software TPM:
   layout (R21);
 - one changed byte in the store image panics the machine, and the panic's
   log is in the next boot's journal (D36);
+- IPE, its policy signed inside the unified kernel image, refuses a module
+  copied from outside the store image and allows every module the M1
+  cluster's nodes load (D40, R26);
 - an unsigned or changed unified kernel image does not boot, nor does a
   cmdline passed by a firmware boot entry take effect;
 - the firmware boots the image from the removable path with no boot
@@ -133,7 +136,7 @@ Done when:
 - a seeded vulnerability fails the scan;
 - an arm64 failure does not block the release;
 - a consumer verifies a Glance image and a manifest with cosign;
-- releases past the retention are deleted, unless a machine template
+- releases past a provisional retention (Q1) are deleted, unless a machine template
   references them.
 
 ## M6: bare metal, one server

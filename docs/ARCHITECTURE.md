@@ -29,7 +29,7 @@ One flake, in this repository. Its outputs, per architecture:
 | `nodeMetal-1_37`, `nodeMetal-1_36`, `nodeMetal-1_35` | bare metal node systems, one per Kubernetes minor |
 | `nodeOpenstack-1_37`, ... | virtual machine node systems; their disk images |
 | `installer` | the PXE installer for bare metal |
-| `checks` | NixOS virtual machine tests: boot, Cluster API, CIS controls |
+| `checks` | what `nix flake check` runs: NixOS virtual machine tests (boot, Cluster API, CIS controls), the service capability check (D42), the kernel options check, script lint and tests |
 
 A node system is a NixOS configuration built into one store path (its
 "toplevel"). The same hash means the same files, so the hash is the
@@ -85,42 +85,37 @@ covers the kernel, the initrd and the cmdline at once.
   there too. chalkos builds its image the same way
   ([RESEARCH](RESEARCH.md#chalkos)).
 - **Signed in CI, not on the machine** (D7): the publishing job signs
-  the unified kernel image with `systemd-sbsign` and our node key. No
-  private key on nodes: root on a node cannot sign anything, and our
-  installer still boots for the next reinstall.
-- **No boot loader**: one system per machine (D12), so no menu, no
-  generations, no boot counting. The release's ESP content is the image
+  the IPE policy in the initrd (D40), then the unified kernel image with
+  `systemd-sbsign` and our node key ([BUILD](BUILD.md#signing)).
+- **No boot loader**: the release's ESP content is the image
   alone, at the removable path (`/EFI/BOOT/BOOTX64.EFI` on amd64), which
   firmware boots from any disk without a boot entry. nixpkgs' own test
   boots it there (`nixos/tests/appliance-repart-image-verity-store.nix:34-35`:
-  `image.repart.verityStore.ukiPath`). What a boot loader would add,
-  systemd's stub already does alone: it loads the random seed from the
-  ESP (systemd v262.2 `src/boot/stub.c:698-719`) and sets
-  `LoaderDevicePartUUID` (`src/boot/export-vars.c:17-20`).
+  `image.repart.verityStore.ukiPath`). systemd's stub sets
+  `LoaderDevicePartUUID` (`src/boot/export-vars.c:17-20`) itself. It
+  loads a random seed from the ESP (`src/boot/stub.c:698-719`) only if
+  the installer writes one per machine (to verify, M3).
 - Not the kernel's own EFI stub without the unified kernel image: its
   initrd and cmdline would come from outside the signed file.
-- No lanzaboote (D7, [RESEARCH](RESEARCH.md#lanzaboote)): it puts the
-  kernel and initrd next to its stub, to share them between generations.
 - The installer copies the image to every disk's ESP and adds a firmware
   boot entry per disk with `efibootmgr`, which writes EFI variables from
   Linux. The entry carries no cmdline. The removable path stays the
-  fallback when firmware drops entries, as some does after a firmware
-  update. Nodes never change their boot entries: a new release is a new
+  fallback when firmware drops entries, as some firmware does after an
+  update (both on OVHcloud firmware: to verify, M0, M6). Nodes never change their boot entries: a new release is a new
   machine (D12).
 - **Secure Boot** on bare metal, with our own keys, enrolled by the
   installer ([Installation](#installation)); which keys and why:
   [SECURITY](SECURITY.md#secure-boot).
 - Virtual machines boot the same unified kernel image, unsigned, from the
   disk image nixpkgs builds: their firmware has no Secure Boot of ours
-  ([RESEARCH](RESEARCH.md#ovhcloud-public-cloud-machines), R17).
-- **Cmdline**, in the signed image: `init=` the system's store path,
-  `usrhash=` and its device arguments (D26), `panic=10` (D36), the
-  hardening arguments ([HARDENING](HARDENING.md#command-line)), serial
-  console for the BMC and QEMU, no `rd.shell`. Under Secure Boot, systemd's
-  stub ignores any cmdline passed by a boot entry when the image carries
-  its own (systemd v262.2 `src/boot/stub.c:1156`). Without Secure Boot,
-  in virtual machines, it uses a passed one: whoever can edit the
-  virtual machine's boot entries can change its cmdline (R17).
+  ([RESEARCH](RESEARCH.md#ovhcloud-public-cloud-machines), R17). They
+  boot without the IPE policy (D40): no firmware holds our `db` key
+  ([HARDENING](HARDENING.md#module-loading-policy)).
+- **Cmdline**, in the signed image: `init=` the system's store path and
+  a serial console for the BMC and QEMU; every other argument is in
+  [HARDENING](HARDENING.md#command-line). A boot entry's cmdline is
+  ignored under Secure Boot ([SECURITY](SECURITY.md#secure-boot)) and
+  used without it, in virtual machines (R17).
 - **Microcode and firmware**: `hardware.cpu.amd.updateMicrocode` and
   `hardware.cpu.intel.updateMicrocode` (off by default in NixOS) put the
   microcode first in the initrd; `hardware.firmware = [ pkgs.linux-firmware ]`
@@ -166,7 +161,7 @@ server:
   logs the event to the journal. Without `MAILADDR` or `PROGRAM`, nixpkgs
   warns that the `mdmon` service crashes
   (`nixos/modules/tasks/swraid.nix:15-16,59-63`). A degraded array
-  replaces the machine (proposed, Q3, [Observability](#observability)).
+  replaces the machine (D30, Q3, [Observability](#observability)).
 - The etcd volume exists on every machine, since one system serves both
   roles; small on workers. Volume sizes: Q5.
 
@@ -174,16 +169,16 @@ server:
 module (`nixos/modules/image/repart.nix`): an ESP, the store image and its
 hash tree as two partitions, and the root partition. `seed` is set to our
 own fixed value, so partition identifiers are not those of every other
-NixOS image (`repart-image.nix:176`). On first boot, `systemd-repart` in
+NixOS image (`nixos/modules/image/repart-image.nix:176`). On first boot, `systemd-repart` in
 the initrd grows the root and creates the `/var`, `/var/lib/etcd`,
-`/var/tmp`, `/var/log`, `/var/log/audit` and `/home` partitions in the
-remaining space (`boot.initrd.systemd.repart`; ordered before their
+`/var/tmp`, `/var/log`, `/var/log/audit` and `/home` partitions, with
+the bare metal mount options and `/tmp` as tmpfs, in the remaining space (`boot.initrd.systemd.repart`; ordered before their
 mounts: to verify, M1). Unencrypted: no virtual TPM on OVHcloud Public
 Cloud ([SECURITY](SECURITY.md#disk-encryption)).
 
 The store image and its hash tree for bare metal come from the same
 build: `image.repart.split = true`, with `SplitName=` on the two
-partitions, writes each to its own file (`repart.nix:174-194`).
+partitions, writes each to its own file (`nixos/modules/image/repart.nix:174-194`).
 
 ## Installation
 
@@ -227,8 +222,7 @@ unified kernel image (D26). Options considered:
    against our node certificate (`sbverify`), writes the image and the
    tree to the `store` and `store-verity` volumes, and checks them with
    `veritysetup verify` against the `usrhash=` in its cmdline
-   ([SECURITY](SECURITY.md#store-integrity)). Nothing is built or
-   substituted on the machine; no Nix in the installer.
+   ([SECURITY](SECURITY.md#store-integrity)).
 6. It copies the release's signed unified kernel image to every ESP and
    creates the firmware boot entries.
 7. It writes the bootstrap data as a NoCloud seed
@@ -237,8 +231,9 @@ unified kernel image (D26). Options considered:
 8. **First install on a machine only**: the firmware is in Setup Mode (no
    platform key). The installer enrolls our `PK`, `KEK` and `db` from
    authenticated variables prepared offline and signed by our keys, which
-   turns Secure Boot on (tool: to verify, M3). Later reinstalls find our
-   keys and skip this step.
+   turns Secure Boot on (tool: to verify, M3); done when `SetupMode`
+   reads 0. A reinstall that finds our `PK` skips this step; any other
+   `PK` fails the install.
 9. It posts its journal to our provider with the token, on success or
    failure, so a failed install can be read without the console
    (proposed).
@@ -246,7 +241,7 @@ unified kernel image (D26). Options considered:
     reboots. On its first boot, under Secure Boot, the node replaces the
     TPM slot with one bound to PCR 7 and to PCR 15 being zero
     (`systemd-cryptenroll --wipe-slot=tpm2 --unlock-tpm2-device=auto
-    --tpm2-pcrs=7+15:sha256=<64 zeros>`), once, with a marker file. From
+    --tpm2-pcrs=7+15:sha256=<64 zeros>`), once, with a marker file, and only when the `SecureBoot` EFI variable reads 1. From
     then on only a machine booting our signed node image opens the disk
     (D8). Between the install and that first boot, the TPM releases the
     key to any OS: a window of one reboot, under our provider's control.
@@ -280,9 +275,11 @@ cloud-init, patched for NixOS (D4).
   the machine's whole life anyway; root on the node is already trusted with
   its keys.
 - cloud-init renders `## template: jinja` user data, runs `runcmd` once per
-  instance after the network and the clock ([Time](#time)), and writes
+  instance after the network and the clock ([Time](#time)) from
+  `/var/lib/cloud/instance/scripts`, which D41's `noexec` `/var` must
+  exempt (to verify, M1), and writes
   network configuration for systemd-networkd (`renderers = [ "networkd" ]`,
-  `cloud-init.nix:122-123`).
+  `nixos/modules/services/system/cloud-init.nix:122-123`).
 - Cluster API's `ntp` key is ignored: the time servers are the system's
   (D34). Its `users[].sudo` lines are honoured
   ([SECURITY](SECURITY.md#access)).
@@ -328,8 +325,7 @@ system (D3). What that data holds:
   | Our published templates | `serverTLSBootstrap: true` (D31), `evictionHard`, `systemReserved` and `kubeReserved` in `kube.slice` with `enforceNodeAllocatable`, `nodeDrainTimeout` and `nodeVolumeDetachTimeout` on Machines |
   | The cluster's operator | `maxPods`, labels and taints, anything else |
 
-  Proposed. Values ported from our Fedora CoreOS node image, with a
-  comment each.
+  (proposed; values from our Fedora CoreOS node image, as below)
 - **Node settings**, ported from our Fedora CoreOS node image, where each
   fixed a problem seen in production (values and reasons there, copied
   with a comment each):
@@ -494,10 +490,11 @@ read under AppArmor and `hidepid`: to verify, M4.
   | `fok_pcr15_measured` | the initrd's PCR 15 check (bare metal, [SECURITY](SECURITY.md#disk-encryption)) |
   | `fok_tpm_present` | `/sys/class/tpm/tpm0` (bare metal) |
 
-- Alerts on these are the cluster's. A missing Secure Boot on bare metal
-  is a security event, not only a failure. A corrupted store panics the
+- Alerts on these are the cluster's. A missing Secure Boot on bare metal,
+  or an audit record of an IPE policy change or switch to permissive
+  (R26), is a security event, not only a failure. A corrupted store panics the
   machine (D36) and shows in the pstore log.
-- **Replacement on failure** (D30, proposed): node-problem-detector sets
+- **Replacement on failure** (D30): node-problem-detector sets
   node conditions from the kernel log and the journal (`RaidDegraded`
   from the mdadm `PROGRAM` lines), and the `MachineHealthCheck` lists them
   in `unhealthyNodeConditions`, so Cluster API replaces the machine. This

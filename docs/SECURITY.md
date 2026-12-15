@@ -9,37 +9,35 @@
 | A disk whose LUKS header is replaced by an attacker's, with the same identifiers, so that our signed initrd boots the attacker's root, which then asks the TPM for the real key | The key is also bound to PCR 15 being zero; the initrd measures every opened volume into PCR 15 and stops if it did not ([below](#disk-encryption)) |
 | Our own installer booted on an installed machine | Signed with a different `db` key than nodes, so PCR 7 differs and the TPM refuses (D8; to verify, M3). It can still wipe the machine |
 | A compromised container | AppArmor, seccomp by default, CIS Level 2 controls, kernel hardening ([HARDENING](HARDENING.md)), read-only `/nix/store`, signed modules only |
-| Root on a running node loading code into the kernel | Module signature enforcement, lockdown `integrity` |
+| Root on a running node loading code into the kernel | Module signature enforcement, lockdown `integrity`, an IPE policy that loads only this release's modules (D40, R26) |
 | Root on a running node, or anyone with the disk, changing the system's files | The store, and the base of `/etc` with D35, is a read-only image checked block by block against a hash in the signed unified kernel image (dm-verity, [below](#store-integrity)). Not covered: `/etc`'s upper layer, `/var` (R10) |
 | Someone with root on a node erasing the logs of what they did | Logs shipped off the node by the cluster's Vector DaemonSet ([ARCHITECTURE](ARCHITECTURE.md#observability)), with the gaps of R19; audit rules locked (`-e 2`); sessions recorded by `pam_tty_audit` |
 | Someone on the network between nodes reading or changing pod traffic | Cilium's WireGuard encryption between nodes ([ARCHITECTURE](ARCHITECTURE.md#network)) |
 | A forged time server moving the clock (certificates, etcd leases, audit timestamps) | chrony with Network Time Security (NTS), which authenticates the servers ([ARCHITECTURE](ARCHITECTURE.md#time)) |
 | A tampered package or source | In CI, Nix checks every source hash and every store path signature ([BUILD](BUILD.md#binary-caches-and-trust)); on nodes, dm-verity checks the store against the signed unified kernel image (D26) |
-| Root on a node reading that node's disk key or bootstrap data | Not protected: root is trusted with the node's own secrets. The TPM refuses once the node runs (PCR 15), but root can read the key from the kernel (`dmsetup table --showkeys`) |
+| Root on a node reading that node's disk key or bootstrap data | Not protected: root is trusted with the node's own secrets. The TPM refuses once the node runs (PCR 15), but root reads the opened volume, and the key through kprobes or BPF reads of kernel memory, which lockdown `integrity` allows |
 | An older release, signed with our node key, booted on purpose | Not protected by PCR 7: it boots and opens the disk. Rotating the `db` key, or adding old images to `dbx`, is the remedy (R4) |
 | The window between install and the node's first boot | Not protected: the TPM slot is bound to no PCR for one reboot ([ARCHITECTURE](ARCHITECTURE.md#installation)) |
 | A `db` private key stolen from CI | Not protected: it signs a system that boots and opens the disks signed for. Custody in D39, recovery in R23 |
 | A vulnerable Microsoft-signed boot loader | Partly: it boots, but cannot open the disk (PCR 7). Microsoft's `dbx` updates do not reach machines under our `PK` until we ship them (R4, M8) |
 
 Virtual machines on OVHcloud Public Cloud have no Secure Boot keys of
-ours, no TPM and no disk encryption
-([RESEARCH](RESEARCH.md#ovhcloud-public-cloud-machines)). They rely on
-OpenStack's isolation. Their store is still checked by dm-verity, but
-without Secure Boot the hash it is checked against can be changed by
-anyone who can write the disk; it protects against changes at run time,
-not offline. Whether OVHcloud's OpenStack offers Secure Boot or a virtual
-TPM through image properties: to verify, M4 (risk R17).
+ours, no TPM and no disk encryption: dm-verity protects their store at
+run time only (R17; Secure Boot or a virtual TPM through image
+properties: to verify, M4).
 
 ## Secure Boot
 
 The firmware starts a unified kernel image signed in CI, with no boot
 loader (D7, [ARCHITECTURE](ARCHITECTURE.md#boot)).
 
-| Key | Holds | Lives |
-|---|---|---|
-| `PK` | platform key, ours | offline |
-| `KEK` | ours, plus Microsoft's | offline |
-| `db` | our node key, our installer key, Microsoft's certificates | node and installer keys in a protected GitHub environment |
+| Key | Holds |
+|---|---|
+| `PK` | platform key, ours |
+| `KEK` | ours, plus Microsoft's |
+| `db` | our node key, our installer key, Microsoft's certificates |
+
+Custody: D39, [BUILD](BUILD.md#signing).
 
 - Microsoft's certificates stay in `db`: option ROMs of network cards and
   storage controllers are signed by Microsoft, and removing them can leave
@@ -50,9 +48,9 @@ loader (D7, [ARCHITECTURE](ARCHITECTURE.md#boot)).
   signed by its 2023 CAs. We prepare the `db` update ourselves, so we
   choose which ones; the ones OVHcloud's option ROMs need: to verify per
   server range, M0.
-- **`dbx`**: with our own `PK`, the firmware vendor's and Microsoft's
-  revocation updates no longer apply. We sign `dbx` updates with our
-  `KEK`, and the installer applies them (M8, R4).
+- **`dbx`**: nothing on a node applies revocation updates. The installer
+  does: Microsoft's as published (its `KEK` stays enrolled), others
+  signed with our `KEK` (M8, R4).
 - Enrolled by the installer on the first install, while the firmware is
   in Setup Mode. Whoever boots the machine first in Setup Mode owns it:
   servers are installed by our provider as soon as they are delivered.
@@ -77,7 +75,7 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   `systemd-cryptenroll --tpm2-pcrs=7+15:sha256=<64 zeros>` (literal PCR
   values in nixpkgs' systemd 262.2: to verify, M3).
 - **PCR 7**: the Secure Boot state and the certificates that allowed
-  this boot. Firmware updates change PCR 0 and 2, and usually not PCR 7,
+  this boot. System and option ROM firmware updates change PCRs 0 to 3, and usually not PCR 7,
   so they do not lock the disk; an update that changes `db`, `dbx` or how
   the firmware measures does (to verify per OVHcloud range, M6). Not
   bound: PCR 4 (the unified kernel image) and PCR 11 (the
@@ -105,10 +103,10 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
     ours, ordered before `sysroot.mount`, halts the machine if PCR 15 is
     still zero (to verify, M3).
   - The expected value, zero, is the same on every machine: one image
-    signed in CI works everywhere. `fixate-volume-key=` (systemd 260)
-    would need each machine's key hash inside the signed initrd.
-  - nixpkgs has no option for the PCR 15 check (`nixos/modules/system/boot/systemd/tpm2.nix:37`:
-    "TODO: pcrextend, pcrfs, pcrmachine"): our module, proposed upstream.
+    signed in CI works everywhere
+    ([RESEARCH](RESEARCH.md#disk-encryption-attack)).
+  - nixpkgs has no option for the PCR 15 check: our module, sent upstream
+    (R16).
 - **Two `db` keys**: what separates the node from the installer in PCR 7.
   Reading edk2 (`DxeImageVerificationLib`): PCR 7 gets one authority event
   per `db` certificate that verified an image. The unified kernel image, signed
@@ -132,9 +130,6 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   systemd accepts such credentials only when encrypted for the machine
   (to verify, M3); whether the NixOS initrd merges such system
   extensions: to verify, M3, and to refuse if it does.
-- **Root on the node**: once the node runs, PCR 15 is no longer zero and
-  the TPM refuses. The key is still in the kernel, readable by root.
-  Accepted.
 - **Decommissioning**: clear the TPM. The disk is then unreadable.
 - Later, optional: Clevis with a Tang server
   (`nixos/modules/system/boot/clevis.nix`), so that a stolen machine
@@ -152,11 +147,6 @@ kernel cmdline in the signed unified kernel image (`usrhash=`), so
 Secure Boot covers every file of the system, not only the kernel and
 initrd:
 
-```
- firmware -> unified kernel image (signed: kernel, initrd, cmdline with usrhash=)
-   -> /nix/store (dm-verity, usrhash)
-```
-
 - **The route nixpkgs' `image.repart.verityStore` takes**
   (`nixos/modules/image/repart-verity-store.nix:85-120,147-177` on
   `nixos-26.11` `ff8c1669a`):
@@ -173,19 +163,6 @@ initrd:
   looks for GPT partitions. On LVM inside LUKS: to verify, M3 (R21).
   Encryption alone does not detect a changed block (LUKS2 without
   dm-integrity is not authenticated); dm-verity does.
-- **Not `nix-store-veritysetup`**: nixpkgs' other generator reads
-  `storehash=` and finds the two halves only as GPT partitions whose
-  UUIDs are the halves of the hash, so never LVM volumes, and passes no
-  verity options (`nikstur/nix-store-veritysetup-generator` 1.1.0
-  `rust/src/main.rs:33-41,123`).
-- **The hash cannot be in the system it covers**: the system holds its
-  own cmdline (`boot.json`, `kernelParams`), so `usrhash=` is added after
-  the store image is built. nixpkgs' `repart-verity-store.nix` builds the
-  unified kernel image at that point, and before building the disk image
-  checks that the image's cmdline matches the store's hash, a check meant
-  for images signed offline (`:200-209`). We sign that same file in CI
-  (D7). This is why lanzaboote was dropped: it builds its stub's cmdline
-  from the system's boot specification, which cannot hold the hash.
 - **A changed block panics the machine** (D36):
   `systemd.verity_usr_options=panic-on-corruption`
   (`src/veritysetup/veritysetup.c:148-154`; to verify, M3). The panic's
@@ -194,11 +171,6 @@ initrd:
 - **What it covers**: every program, library, module, unit file and
   container image shipped in the system, and the base of `/etc` with D35.
   Not covered: `/etc`'s upper layer (R10), and `/var`.
-- **Installation**: the installer writes the two files from our object
-  storage to the volumes and checks them with `veritysetup verify`
-  against the hash in the unified kernel image it installs, before
-  rebooting. No `nix` on the installer, no store path substituted: the
-  signed unified kernel image is the only thing to trust ([Network boot integrity](#network-boot-integrity)).
 - **Size**: the whole closure, container images of the version included,
   in one image. Measured on the first build.
 
@@ -288,10 +260,6 @@ D28: SSH stays on, for debugging.
 
 Inputs, binary caches and CI rules: [BUILD](BUILD.md).
 
-- **nixpkgs** pinned by commit in `flake.lock`; updated by automated pull
-  requests, reviewed like code.
-- **Sources** fixed by hash in their derivations. A source that changes
-  upstream breaks the build rather than changing the system.
 - **Kubernetes**: built from the tagged source (D3), not from release
   binaries. The bump job checks the tag's signature (proposed; that
   Kubernetes signs its tags: to verify, M5).
@@ -302,8 +270,6 @@ Inputs, binary caches and CI rules: [BUILD](BUILD.md).
 - **Workload images**: checked on the node that runs them by
   Spéculaire's NRI plugin against the cluster's policy, once it is
   adopted (D32). Until then nothing on the node checks them.
-- **Binaries from `cache.nixos.org`**: trusted as NixOS's build farm's
-  output (D19, R8). A weekly job rebuilds a sample and compares.
 
 ## Vulnerability scanning
 
@@ -329,8 +295,7 @@ kernel patching: the fix is the roll.
 ## CIS Level 2
 
 No CIS benchmark exists for NixOS (D6). Reference: **CIS Ubuntu Linux
-26.04 LTS v1.0.0, Level 2 Server** (proposed; exact edition and control
-numbers recorded when pinned), plus the **CIS Kubernetes benchmark**
+26.04 LTS v1.0.0, Level 2 Server**, plus the **CIS Kubernetes benchmark**
 through `kube-bench`. Ubuntu's is the closest: AppArmor, systemd, glibc.
 Claim: "follows the CIS Level 2 controls", never "CIS
 certified". Every control is either implemented in `modules/cis.nix` and
@@ -349,7 +314,7 @@ How each area maps to NixOS:
 | Area | Implementation | Note |
 |---|---|---|
 | Filesystem modules (cramfs, freevxfs, hfs, hfsplus, jffs2, udf, usb-storage) | Not built: `=n` in our kernel options ([HARDENING](HARDENING.md#kernel-options)) | Stronger than CIS's `install /bin/false`. The CIS checks look for modprobe lines: we also write them (`boot.extraModprobeConfig`), so that standard tools agree. Kept for storage drivers: xfs, nfs, iSCSI, rbd, nbd, dm-crypt |
-| Network protocols (DCCP, SCTP, RDS, TIPC) | Not built, same as above | SCTP: unless a workload needs it |
+| Network protocols (SCTP, RDS, TIPC) | Not built, same as above | DCCP left the kernel in 6.16. SCTP comes back as a module if a workload needs it |
 | Other hardware and protocols (Thunderbolt, FireWire, Bluetooth, CAN, ATM, AX.25, NET/ROM, sound, `v4l2loopback`) | Not built, or blocked with `install /bin/false` | From our Fedora CoreOS node image |
 | Legacy iptables tables (`ip_tables`, `iptable_*`, `ebtables`) | Blocked with `install /bin/false` | The `xt_*` matches and `nft_compat` stay: `iptables-nft` and Cilium use them through nftables (to verify, M1) |
 | Separate partitions and their mount options | LVM volumes and tmpfs ([ARCHITECTURE](ARCHITECTURE.md#disk-layout)); `/dev/shm` remounted `noexec` | Stricter: `/`, `/run`, `/dev`, `/var` and `/home` are `noexec` too, with listed exceptions (D41, [HARDENING](HARDENING.md#executable-mounts)) |
@@ -373,14 +338,14 @@ How each area maps to NixOS:
 | Shell timeout, umask | `readonly TMOUT=900` in `environment.extraInit`; umask `027` for login shells | |
 | Logging | journald persistent, compressed, size limited ([ARCHITECTURE](ARCHITECTURE.md#observability)); shipped off the node by the cluster's Vector DaemonSet ([ARCHITECTURE](ARCHITECTURE.md#observability)) | Adapted: CIS's remote logging is met by the cluster, not by a node service (R19) |
 | Audit | auditd, rules, rotation ([below](#audit)) | |
-| Kernel module loading after boot | Signature enforcement (D17) | `kernel.modules_disabled` stays 0: Cilium and containerd load modules after boot ([HARDENING](HARDENING.md#sysctls)) |
+| Kernel module loading after boot | Signature enforcement (D17), IPE policy (D40) | `kernel.modules_disabled` stays 0: Cilium and containerd load modules after boot ([HARDENING](HARDENING.md#sysctls)) |
 | Container isolation | kubelet `seccompDefault: true`, AppArmor's container profile, `protectKernelDefaults: true` | CIS Kubernetes; seccomp is what keeps user namespaces from unprivileged pods |
 
 ### Audit
 
 `security.auditd.enable` with its freeform `security.auditd.settings`
-(`auditd.conf`), and `security.audit.rules`. Kernel: `audit=1
-audit_backlog_limit=8192`. Rules locked with `-e 2`.
+(`auditd.conf`), and `security.audit.rules`; kernel arguments in
+[HARDENING](HARDENING.md#command-line). Rules locked with `-e 2`.
 
 CIS asks for keeping every log, and for halting the machine when the audit
 disk is full. Halting makes "fill the audit log" a way to stop nodes, and

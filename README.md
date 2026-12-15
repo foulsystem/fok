@@ -24,13 +24,12 @@ Status: design. Nothing is built yet.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | You work on systems, boot, disks, installation, bootstrap data, Kubernetes, network, time, observability or lifecycle |
 | [docs/BUILD.md](docs/BUILD.md) | You work on the flake, the kernel build, caches, signing, scripts or CI |
 | [docs/SECURITY.md](docs/SECURITY.md) | You work on threats, Secure Boot, encryption, store integrity, network boot, AppArmor, access, supply chain, vulnerabilities, CIS or STIG |
-| [docs/HARDENING.md](docs/HARDENING.md) | You change a kernel option, cmdline argument, sysctl or `/proc` setting |
+| [docs/HARDENING.md](docs/HARDENING.md) | You change a kernel option, cmdline argument, sysctl, `/proc` setting, module loading policy, mount option or service sandbox |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | You plan work, or need the milestone that checks a statement |
 | [docs/RISKS.md](docs/RISKS.md) | You need risks, open questions, or the statements still to verify |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | You need the findings behind a decision, rejected options, or sources |
 
-D, R and Q numbers are decisions, risks and open questions. Findings date
-from 2026-12-11.
+D, R, Q and M numbers are decisions, risks, open questions and milestones.
 
 ## Glossary
 

@@ -19,14 +19,16 @@ in the module's comment.
 
 Set through `structuredExtraConfig` on nixpkgs' kernel. Besides these,
 what a node never needs is not built: sound, wireless, most graphics,
-most file systems, Thunderbolt, FireWire, Bluetooth.
+Thunderbolt, FireWire, Bluetooth, most file systems, among them those
+CIS lists (cramfs, freevxfs, hfs, hfsplus, jffs2, udf, usb-storage),
+and SCTP, RDS, TIPC ([SECURITY](SECURITY.md#cis-level-2)).
 
 | Option | Value | Why |
 |---|---|---|
-| `BPF_JIT_ALWAYS_ON` | y | nixpkgs leaves it off (`common-config.nix:298`); Cilium needs the JIT anyway, and no interpreter means no interpreter gadgets |
-| `HIBERNATION`, `PROC_KCORE` | n | KSPP. Lockdown `integrity` blocks hibernation; `/proc/kcore` only under `confidentiality`. Off removes the code. `LEGACY_TIOCSTI` is already n in nixpkgs since 6.2 (`common-config.nix:1485`) |
+| `BPF_JIT_ALWAYS_ON` | y | nixpkgs leaves it off (`pkgs/os-specific/linux/kernel/common-config.nix:298`); Cilium needs the JIT anyway, and no interpreter means no interpreter gadgets |
+| `HIBERNATION`, `PROC_KCORE` | n | KSPP. Lockdown `integrity` blocks hibernation; `/proc/kcore` only under `confidentiality`. Off removes the code. `LEGACY_TIOCSTI` is already n in nixpkgs since 6.2 (`pkgs/os-specific/linux/kernel/common-config.nix:1485`) |
 | `KEXEC`, `KEXEC_FILE` | n | KSPP. No kdump on nodes: a crashed node is replaced, and its panic log is kept in pstore (D36). Removes `kernel.kexec_load_disabled` with it, so `security.protectKernelImage` is not used |
-| `PSTORE`, `EFI_VARS_PSTORE` | y | nixpkgs' default (`common-config.nix:1272-1273`); the panic log of D36 |
+| `PSTORE`, `EFI_VARS_PSTORE` | y | nixpkgs' default (`pkgs/os-specific/linux/kernel/common-config.nix:1272-1273`); the panic log of D36 (in EFI variables under OVMF and OVHcloud firmware: to verify, M3, M6) |
 | `IA32_EMULATION`, `COMPAT` | n | KSPP. Breaks 32-bit container images (`linux/386`): none expected |
 | `INIT_ON_FREE_DEFAULT_ON`, `SLAB_MERGE_DEFAULT=n`, `DEFAULT_MMAP_MIN_ADDR=65536`, `RANDOMIZE_KSTACK_OFFSET_DEFAULT` | | KSPP, same as the cmdline, so that the default is safe |
 | `CGROUP_FAVOR_DYNMODS` | y | Our Fedora CoreOS node image: container starts otherwise serialize on a cgroup lock |
@@ -51,10 +53,10 @@ changes it:
 | `module.sig_enforce=1` | D17 | |
 | `audit=1 audit_backlog_limit=8192` | CIS, STIG | |
 | `ipv6.disable=1` | D15 | |
-| `init_on_free=1 page_alloc.shuffle=1 slab_nomerge randomize_kstack_offset=on` | KSPP | `init_on_alloc` is nixpkgs' default. Memory bandwidth cost: measured in M1 |
+| `init_on_free=1 page_alloc.shuffle=1 slab_nomerge randomize_kstack_offset=on` | KSPP | `init_on_alloc` is nixpkgs' default. Memory bandwidth cost: to verify, M1 |
 | `vsyscall=none` (amd64) | KSPP | |
 | `debugfs=off`, `hash_pointers=always` | KSPP | Cilium without debugfs, and `hash_pointers=` on 6.18: to verify, M1 |
-| `lsm=` with AppArmor and IPE | D5, D40 | Written by NixOS from `security.lsm`, which `security.apparmor` fills; the exact list asserted on the built system |
+| `lsm=` with AppArmor and IPE | D5, D40 | Written by NixOS from `security.lsm`, which `security.apparmor` fills; the exact list asserted on the built system. Lockdown is an early security module, active whatever this list |
 | `usrhash=<root hash>`, `systemd.verity_usr_data=`, `systemd.verity_usr_hash=`, `systemd.verity_usr_options=panic-on-corruption` | D26, D36 | nixpkgs adds the hash when it builds the unified kernel image from the store image ([SECURITY](SECURITY.md#store-integrity)); the device paths on bare metal only |
 | `proc_mem.force_override=ptrace` | KSPP asks `never` | `ptrace` keeps debuggers working in debug containers |
 | `systemd.tpm2_measured_os=1`, `boot.panic_on_fail` | [SECURITY](SECURITY.md#disk-encryption) | Bare metal |
@@ -80,10 +82,10 @@ Every node:
 | `kernel.warn_limit` | 100 | kernel-hardening-checker | KSPP's 1 would let one driver warning reboot a node. `oops_limit` is left alone: `panic_on_oops=1` already panics on the first oops |
 | `kernel.panic` 10, `kernel.panic_on_oops` 1, `vm.overcommit_memory` 1, `vm.panic_on_oom` 0, `kernel.keys.root_maxkeys` 1000000, `kernel.keys.root_maxbytes` 25000000 | exact | kubelet `protectKernelDefaults` (CIS Kubernetes) | kubelet refuses to start with other values (`pkg/kubelet/cm/container_manager_linux.go:497-504`) |
 | `vm.unprivileged_userfaultfd` | 0 | KSPP | Kernel default; asserted |
-| `vm.mmap_rnd_bits`, `vm.mmap_rnd_compat_bits` | the architecture's maximum: 32 and 16 on amd64 | KSPP | NixOS sets them (`nixos/modules/config/sysctl.nix:70-96`); asserted |
+| `vm.mmap_rnd_bits` | the architecture's maximum: 32 on amd64 | KSPP | NixOS sets it (`nixos/modules/config/sysctl.nix:70-96`); asserted. `vm.mmap_rnd_compat_bits` exists only with `COMPAT`, which is off |
 | `vm.mmap_min_addr` | 65536 | KSPP | |
 | `dev.tty.ldisc_autoload` | 0 | KSPP | No loading of line discipline modules on demand |
-| `dev.tty.legacy_tiocsti` | 0 | KSPP | No keystroke injection into a parent terminal (`TIOCSTI`); nixpkgs builds `LEGACY_TIOCSTI=n` since 6.2 (`common-config.nix:1485`) |
+| `dev.tty.legacy_tiocsti` | 0 | KSPP | No keystroke injection into a parent terminal (`TIOCSTI`); nixpkgs builds `LEGACY_TIOCSTI=n` since 6.2 (`pkgs/os-specific/linux/kernel/common-config.nix:1485`) |
 | `fs.protected_fifos`, `fs.protected_regular` | 2 | KSPP | systemd sets 1. With kubelet volume directories: to verify, M2 |
 | `fs.protected_symlinks`, `fs.protected_hardlinks` | 1 | CIS, KSPP | |
 | `fs.suid_dumpable` | 0 | CIS | No core dumps |
@@ -158,17 +160,19 @@ op=KMODULE dmverity_roothash=sha256:<usrhash> action=ALLOW
   run programs from container images, outside the store.
 - The root hash is known only once the store image is built, like
   `usrhash=`: the policy goes into the unified kernel image as an extra
-  initrd, then is signed in CI with the node `db` key (D7). chalkos
+  initrd, then is signed in CI with the node `db` key (D40). chalkos
   reserves a fixed size for it in the archive, so that the signed policy
-  replaces the text in place. A node without Secure Boot boots without
-  the policy in chalkos; ours would be the virtual machines, whose
-  image is not signed (D7), unless their disk image is built from the
-  signed file.
-- To verify, M2: IPE next to AppArmor in `lsm=`; which keyring checks the
+  replaces the text in place. On virtual machines no firmware holds our
+  `db` key, so no keyring checks the policy: they boot without it, as
+  chalkos does without Secure Boot.
+- To verify, M2 for `lsm=`, M3 for the rest: IPE next to AppArmor in `lsm=`; which keyring checks the
   policy's signature, and whether our `db` key, which the kernel loads
   into its platform keyring, is accepted there;
   who can switch IPE to permissive (`CAP_MAC_ADMIN`) under
-  `lockdown=integrity`, and the audit record that shows it.
+  `lockdown=integrity`, and the audit record that shows it; modules
+  loaded as files (`finit_module` with in-kernel decompression of
+  nixpkgs' compressed modules), since one passed through `init_module`
+  has no file and the policy refuses it.
 
 ## Executable mounts
 
@@ -184,9 +188,9 @@ flavour declare the paths that run programs
 | `/var/lib/containerd` | exec, `suid` | Container images run programs, some set-user-ID |
 | `/var/lib/kubelet` | exec, `dev` | Volumes of pods, `emptyDir` included, are bind mounts of this directory: a `noexec` here applies inside containers too. Block volumes need `dev` |
 | `/opt/cni/bin` | exec | Cilium installs its plugin there ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)) |
-| `/run/wrappers` | exec, `suid` | NixOS's `sudo` and other set-user-ID wrappers (D28) |
+| `/run/wrappers` | exec, `suid` | NixOS's `sudo` and other set-user-ID wrappers (D28); NixOS mounts it as its own tmpfs |
 
-Each exception is a bind mount of the directory on itself with its own
+Each other exception is a bind mount of the directory on itself with its own
 options. The list is completed from the M2 node test, which runs the
 cluster of M1: a program that fails to start on a `noexec` mount is
 added with its reason, or moved.

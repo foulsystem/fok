@@ -40,14 +40,11 @@ stable releases, which reach us with the weekly `flake.lock` update.
   (`pkgs/os-specific/linux/kernel/rebuild-image.nix`) embeds the
   certificates of a module tree into the kernel image with
   `scripts/insert-sys-cert`, in space reserved for 12000 certificates
-  (`common-config.nix:860-861`). With the system's module tree and
+  (`pkgs/os-specific/linux/kernel/common-config.nix:860-861`). With the system's module tree and
   `module.sig_enforce=1`, the kernel loads only the modules of this exact
-  system, and there is no private key anywhere. This mechanism is new and
+  system, and there is no private key anywhere. What IPE adds (D40):
+  [HARDENING](HARDENING.md#module-loading-policy). This mechanism is new and
   not wired into NixOS's options: we wire it (to verify, M1; risk R13).
-- **Lockdown** `integrity` (`SECURITY_LOCKDOWN_LSM` is on in nixpkgs,
-  `lockdown=integrity` on our cmdline), [HARDENING](HARDENING.md#command-line).
-  Lockdown is an early security module, active whatever the `lsm=` list:
-  the boot test reads `/sys/kernel/security/lockdown`.
 - **Kernel updates and Cilium**: a new kernel has broken Cilium's eBPF
   programs before (seen on our Fedora CoreOS image). The weekly update
   boots a cluster with Cilium in CI before release (risk R15).
@@ -95,9 +92,10 @@ stable releases, which reach us with the weekly `flake.lock` update.
 - Two `db` keys, so the installer and the node leave different
   certificates in PCR 7, and the installer cannot open a node's disk (D8,
   [SECURITY](SECURITY.md#disk-encryption)).
-- Signing adds a signature to the EFI files but changes nothing they
-  run: the kernel, initrd and cmdline inside are Nix build outputs. The
-  signed files are published next to the release's store image.
+- Signing adds signatures and no code: the kernel, initrd and cmdline
+  are Nix build outputs, except the IPE policy's signature, written
+  into its reserved space in the initrd (D40). The signed files are
+  published next to the release's store image.
 - Every release publishes a manifest: the store paths of each system, the
   store images and their root hashes, the signed EFI files and their
   digests, the software bill of materials. The manifest's cosign
@@ -125,9 +123,8 @@ runners, free for public repositories. Not QEMU emulation.
 
 Every script is Nushell (D33): CI jobs, the installer's steps, checks.
 Inside the flake they run with nixpkgs' `nushell`, so CI and nodes use
-the version of the release: 0.116.1 in `nixos-26.11`. `nu-lint` (1.9.2)
-comes from nixpkgs too, in the development shell and in
-`nix flake check`.
+the version of the release (`flake.lock`). `nu-lint` comes from nixpkgs
+too, in the development shell and in `nix flake check`.
 
 - One file per tool, entry point `def main`, subcommands
   `def "main <name>"`; commands in kebab-case, variables in snake_case.
@@ -163,8 +160,6 @@ Public repositories, our CI only (D21).
 - Pull requests, including from forks, build and test only; forks get no
   secrets anyway. Jobs that check out pull request code run on
   `pull_request`, never `pull_request_target`.
-- Signing and publishing only from the default branch and release tags, in
-  the protected environment that holds the keys.
 - Third-party actions pinned by commit, not by tag. Nix is installed by
   `NixOS/nix-installer-action`, whose `enable-kvm` input opens `/dev/kvm`
   to the build sandbox.
