@@ -1,6 +1,6 @@
-# Working on Kerguelen
+# Working on fok
 
-Kerguelen is a minimal NixOS-based Linux distribution for Kubernetes
+fok, foulsystem on Kubernetes, is a minimal NixOS-based Linux distribution for Kubernetes
 nodes. The project is in design: the repository holds documents only.
 [README](README.md) says which document to read for which task.
 

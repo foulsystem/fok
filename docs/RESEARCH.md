@@ -8,7 +8,7 @@ that closes each is in [RISKS](RISKS.md#to-verify). Sections marked
 
 ## Landscape
 
-| | Hadron | Talos | Flatcar | Kairos on a distribution | chalkos | Kerguelen |
+| | Hadron | Talos | Flatcar | Kairos on a distribution | chalkos | fok |
 |---|---|---|---|---|---|---|
 | Base | From scratch | From scratch | Gentoo-derived | Ubuntu, Rocky, AlmaLinux, openSUSE, ... | NixOS unstable | NixOS stable |
 | Build | One Dockerfile, 4971 lines, 306 `FROM` stages | `siderolabs/pkgs` and `bldr` (to verify) | Portage SDK, `flatcar/scripts` | `apt` or `dnf`, then kairos-init | Nix flake and Go tools | one Nix flake |
@@ -418,13 +418,21 @@ on NixOS's activation scripts.
 
 ## Name
 
-- The Kerguelen Islands, French Southern and Antarctic Lands. Chosen when
-  the design was based on Gentoo (gentoo penguins breed there); kept
-  after the move to NixOS (D23).
-- Checked 2026-12-10: no software project of that name on GitHub, no
-  Docker Hub official image. `kerguelen.io` and `kerguelen.dev` returned no
-  name servers; `kerguelen.org` is registered; `kerguelen.com` is parked.
-- A place name: check trademarks before publishing.
+- **fok**, foulsystem on Kubernetes (D23), since 2026-12-15, when the
+  project moved to the `foulsystem` GitHub organisation.
+- Checked 2026-12-15: no Linux distribution or Kubernetes project named
+  fok on GitHub, no Docker Hub official image for `fok` or `foulsystem`.
+  `fok.dev` and every `foulsystem` domain (`.com`, `.org`, `.dev`, `.io`)
+  returned no name servers; `fok.io` is parked for sale, `fok.org` parked,
+  `fok.com` registered.
+- Meanings elsewhere: FOK is a trading term (fill or kill, an order type);
+  in Dutch, "fok" is a foresail or breeding; in Afrikaans it is a swear
+  word. Check trademarks before publishing.
+- History: **Kerguelen**, the islands in the French Southern and
+  Antarctic Lands, chosen when the design was based on Gentoo (gentoo
+  penguins breed there) and kept after the move to NixOS. Checked
+  2026-12-10: no software project of that name on GitHub;
+  `kerguelen.io` and `kerguelen.dev` had no name servers.
 
 ## Sources
 

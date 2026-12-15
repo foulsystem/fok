@@ -18,7 +18,7 @@
   - Virtual machines, first: OVHcloud Public Cloud, with the Cluster API
     OpenStack provider.
   - The management cluster runs Fedora CoreOS on OVHcloud Public Cloud; it
-    is not a Kerguelen target.
+    is not a fok target.
 
 ## Systems
 
@@ -43,8 +43,10 @@ tree and the signed ESP content (D26). Shared modules, in `modules/`:
   AppArmor, hardening; `system.forbiddenDependenciesRegexes` for `nix`
   and `gcc`, added to the profile's `perl`
   (`nixos/modules/system/activation/top-level.nix:359-368`);
-  `system.image.version` set to the release tag, read back as
-  `IMAGE_VERSION` in `/etc/os-release`.
+  `system.image.id` set to `fok` and `system.image.version` to the
+  release tag, read back as `IMAGE_ID` and `IMAGE_VERSION` in
+  `/etc/os-release`. `ID` stays `nixos`, so tools still recognise the
+  distribution underneath.
 - `kubernetes.nix`: containerd, runc, CNI plugins, `kubelet`, `kubeadm`,
   `kubectl`, `cri-tools`, the kubelet unit, sysctls, modules, images
   imported for the version.
@@ -482,15 +484,15 @@ read under AppArmor and `hidepid`: to verify, M4.
 
 - RAID: its `mdadm` collector reads `/proc/mdstat`.
 - What only the node knows, written by a system unit at boot and every
-  minute into `/var/lib/node-exporter/kerguelen.prom`, read by the node
+  minute into `/var/lib/node-exporter/fok.prom`, read by the node
   exporter's textfile collector:
 
   | Metric | Source |
   |---|---|
-  | `kerguelen_release_info{release, kubernetes}` | `IMAGE_VERSION` in `/etc/os-release` |
-  | `kerguelen_secure_boot_enabled` | the `SecureBoot` EFI variable |
-  | `kerguelen_pcr15_measured` | the initrd's PCR 15 check (bare metal, [SECURITY](SECURITY.md#disk-encryption)) |
-  | `kerguelen_tpm_present` | `/sys/class/tpm/tpm0` (bare metal) |
+  | `fok_release_info{release, kubernetes}` | `IMAGE_VERSION` in `/etc/os-release` |
+  | `fok_secure_boot_enabled` | the `SecureBoot` EFI variable |
+  | `fok_pcr15_measured` | the initrd's PCR 15 check (bare metal, [SECURITY](SECURITY.md#disk-encryption)) |
+  | `fok_tpm_present` | `/sys/class/tpm/tpm0` (bare metal) |
 
 - Alerts on these are the cluster's. A missing Secure Boot on bare metal
   is a security event, not only a failure. A corrupted store panics the

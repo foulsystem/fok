@@ -1,6 +1,6 @@
-# Kerguelen
+# fok
 
-A minimal Linux distribution for Kubernetes nodes only, hardened by default
+foulsystem on Kubernetes: a minimal Linux distribution for Kubernetes nodes only, hardened by default
 to the controls of CIS Level 2, built with NixOS.
 
 Status: design. Nothing is built yet.

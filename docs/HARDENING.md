@@ -143,7 +143,7 @@ The policy, as chalkos writes it
 (`chalkos-dev/chalkos` `modules/node/base/module-policy.nix:32-38`):
 
 ```
-policy_name=kerguelen policy_version=<release>
+policy_name=fok policy_version=<release>
 DEFAULT action=ALLOW
 DEFAULT op=KMODULE action=DENY
 op=KMODULE boot_verified=TRUE action=ALLOW
