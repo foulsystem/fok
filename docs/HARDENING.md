@@ -186,6 +186,7 @@ flavour declare the paths that run programs
 | `/`, `/var`, `/home` | `nosuid,nodev,noexec` | Writable volumes ([ARCHITECTURE](ARCHITECTURE.md#disk-layout)); the store is mounted on its own, from the verified image |
 | `/run`, `/dev` | `nosuid,noexec` (and `nodev` on `/run`) | systemd mounts them before reading `/etc/fstab`, then remounts them with its options |
 | `/var/lib/containerd` | exec, `suid` | Container images run programs, some set-user-ID |
+| `/var/lib/cloud/instance/scripts` | exec | cloud-init runs only executable files from here, Cluster API's `kubeadm` commands among them (to verify, M1) |
 | `/var/lib/kubelet` | exec, `dev` | Volumes of pods, `emptyDir` included, are bind mounts of this directory: a `noexec` here applies inside containers too. Block volumes need `dev` |
 | `/opt/cni/bin` | exec | Cilium installs its plugin there ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)) |
 | `/run/wrappers` | exec, `suid` | NixOS's `sudo` and other set-user-ID wrappers (D28); NixOS mounts it as its own tmpfs |

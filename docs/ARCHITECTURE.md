@@ -276,8 +276,8 @@ cloud-init, patched for NixOS (D4).
   its keys.
 - cloud-init renders `## template: jinja` user data, runs `runcmd` once per
   instance after the network and the clock ([Time](#time)) from
-  `/var/lib/cloud/instance/scripts`, which D41's `noexec` `/var` must
-  exempt (to verify, M1), and writes
+  `/var/lib/cloud/instance/scripts`, an exception to D41's `noexec` `/var`
+  ([HARDENING](HARDENING.md#executable-mounts)), and writes
   network configuration for systemd-networkd (`renderers = [ "networkd" ]`,
   `nixos/modules/services/system/cloud-init.nix:122-123`).
 - Cluster API's `ntp` key is ignored: the time servers are the system's

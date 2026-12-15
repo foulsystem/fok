@@ -80,7 +80,7 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | nixpkgs citations in RESEARCH re-checked against `nixos-26.11` (they were read on master, `23fe1d4c`) | [RESEARCH](RESEARCH.md#nixos) | M1 |
 | The PATH kubeadm needs | [ARCHITECTURE](ARCHITECTURE.md#kubernetes) | M1 |
 | containerd's CNI directory set to `/opt/cni/bin` | [ARCHITECTURE](ARCHITECTURE.md#kubernetes) | M1 |
-| cloud-init `runcmd` under D41's `noexec` `/var` | [ARCHITECTURE](ARCHITECTURE.md#bootstrap-data) | M1 |
+| cloud-init `runcmd` scripts run under D41's `noexec` `/var` | [HARDENING](HARDENING.md#executable-mounts) | M1 |
 | NixOS's sudo reading `/etc/sudoers.d` once our module includes it, where cloud-init writes Cluster API's `sudo` lines | [SECURITY](SECURITY.md#access) | M1 |
 | Cilium with `lockdown=integrity`, with no IPv6 stack, on the `nft` backend, with the legacy `x_tables` tables blocked and `xt_*` and `nft_compat` allowed | [HARDENING](HARDENING.md#kernel-options), [SECURITY](SECURITY.md#cis-level-2) | M1 |
 | The `rp_filter` values after Cilium and systemd have run; the Cilium commit that sets them | [HARDENING](HARDENING.md#reverse-path-filtering) | M1 |
