@@ -1,8 +1,11 @@
-# Two nodes form a cluster from Cluster API's own user data, with Cilium in
-# place of kube-proxy, and without reaching a registry.
+# Two nodes, booted from their disk images, form a cluster from Cluster API's
+# own user data, with Cilium in place of kube-proxy, and without reaching a
+# registry.
 { lib, pkgs, ... }:
 
 let
+  fromImage = import ./from-image.nix;
+
   minor = "1.36";
   release = lib.importJSON ../kubernetes/${minor}.json;
   cilium = lib.findFirst (image: image.name == "quay.io/cilium/cilium") null release.images;
@@ -48,21 +51,28 @@ let
       --kube-version ${release.version} --values ${values} > $out
   '';
 
-  seed =
+  # What OpenStack attaches to a virtual machine.
+  configDrive =
     name:
-    pkgs.runCommand "seed-${name}.iso" { nativeBuildInputs = [ pkgs.cdrkit ]; } ''
-      cp ${userData}/${name} user-data
-      printf 'instance-id: %s\nlocal-hostname: %s\n' ${name} ${name} > meta-data
-      genisoimage -volid cidata -joliet -rock -o $out user-data meta-data
+    pkgs.runCommand "config-drive-${name}.iso" { nativeBuildInputs = [ pkgs.cdrkit ]; } ''
+      mkdir -p drive/openstack/latest
+      cp ${userData}/${name} drive/openstack/latest/user_data
+      echo '${
+        builtins.toJSON {
+          uuid = name;
+          hostname = name;
+        }
+      }' > drive/openstack/latest/meta_data.json
+      genisoimage -volid config-2 -joliet -rock -o $out drive
     '';
 
   node = name: {
     imports = [
+      fromImage.module
       ../modules/node.nix
       ../modules/kubernetes.nix
     ];
     fok.kubernetes = { inherit minor; };
-    networking.hostName = "";
     networking.interfaces.eth1.ipv4.addresses = lib.mkForce [
       {
         address = addresses.${name};
@@ -72,8 +82,7 @@ let
     virtualisation = {
       cores = 2;
       memorySize = 2048;
-      diskSize = 8192;
-      qemu.options = [ "-cdrom ${seed name}" ];
+      qemu.options = [ "-cdrom ${configDrive name}" ];
     };
   };
 in
@@ -84,8 +93,12 @@ in
 
   nodes = lib.mapAttrs (name: _: node name) addresses;
 
-  testScript = ''
+  testScript = { nodes, ... }: ''
+    import subprocess
     from datetime import timedelta
+
+    ${fromImage.createDisk "control" nodes.control}
+    ${fromImage.createDisk "worker" nodes.worker}
 
     SLOW = timedelta(hours=1)
     KUBECTL = "kubectl --kubeconfig /etc/kubernetes/admin.conf "
@@ -130,7 +143,10 @@ in
 
     with subtest("both nodes are ready"):
         ready()
-        control.fail(KUBECTL + "--namespace kube-system get daemonset kube-proxy")
+        daemonsets = control.succeed(
+            KUBECTL + "--namespace kube-system get daemonsets --output name"
+        )
+        assert daemonsets.split() == ["daemonset.apps/cilium"], daemonsets
 
     with subtest("the kubelet runs with the system's settings"):
         control.succeed("systemctl is-enabled kubelet.service")

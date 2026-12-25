@@ -33,7 +33,9 @@ let
     };
   };
 
-  label = path: lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" path);
+  # Prefixed, since the partitions of any attached volume are found by label too.
+  label = path: "fok-" + (if path == "/" then "root" else name path);
+  name = path: lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" path);
 
   # noexec, with its exceptions, comes with D41.
   options = [
@@ -71,13 +73,25 @@ in
       };
       "30-root".repartConfig = {
         Type = "root";
-        Label = "root";
+        Label = label "/";
         Format = "ext4";
         SizeMinBytes = "256M";
       };
     };
   };
   system.activationScripts.usrbinenv = lib.mkForce "";
+
+  # What a cloud shows of a machine that does not boot.
+  boot.kernelParams = [
+    "console=tty0"
+    "console=${if pkgs.stdenv.hostPlatform.isAarch64 then "ttyAMA0" else "ttyS0"},115200"
+  ];
+
+  # Not NoCloud: any attached volume labelled cidata would supply the data.
+  services.cloud-init.settings.datasource_list = [
+    "ConfigDrive"
+    "OpenStack"
+  ];
 
   boot.initrd.systemd.repart.enable = true;
   # The n-th definition of a type is the n-th partition of that type: the root
@@ -93,7 +107,7 @@ in
     lib.imap0 (
       index:
       { path, size }:
-      lib.nameValuePair "${toString (20 + index)}-${label path}" (
+      lib.nameValuePair "${toString (20 + index)}-${name path}" (
         size
         // {
           Type = "linux-generic";
@@ -106,7 +120,7 @@ in
 
   fileSystems = {
     "/" = {
-      device = "/dev/disk/by-partlabel/root";
+      device = "/dev/disk/by-partlabel/${label "/"}";
       fsType = "ext4";
       autoResize = true;
       inherit options;
