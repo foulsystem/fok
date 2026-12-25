@@ -20,7 +20,9 @@
       checks = forAllSystems (
         pkgs:
         import ./tests/nixpkgs.nix { inherit pkgs; }
+        // import ./tests/closure.nix { inherit pkgs; }
         // {
+          node = pkgs.testers.runNixOSTest ./tests/node.nix;
           scripts = pkgs.callPackage ./tests/scripts.nix { };
         }
       );

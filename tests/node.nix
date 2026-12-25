@@ -1,0 +1,77 @@
+# cloud-init's changes to users and /etc work on the perlless system and
+# survive a reboot (D35).
+{ pkgs, ... }:
+
+let
+  inherit (import "${pkgs.path}/nixos/tests/ssh-keys.nix" pkgs)
+    snakeOilPrivateKey
+    snakeOilPublicKey
+    ;
+
+  userData = pkgs.writeText "user-data" ''
+    #cloud-config
+    users:
+      - name: operator
+        shell: /run/current-system/sw/bin/bash
+        sudo: ALL=(ALL) NOPASSWD:ALL
+        ssh_authorized_keys:
+          - ${snakeOilPublicKey}
+    write_files:
+      - path: /etc/kubernetes/seed
+        permissions: "0600"
+        content: from cloud-init
+    runcmd:
+      - echo ran >> /var/lib/runcmd
+  '';
+
+  metaData = pkgs.writeText "meta-data" ''
+    instance-id: test-1
+    local-hostname: seeded
+  '';
+
+  seed = pkgs.runCommand "seed.iso" { nativeBuildInputs = [ pkgs.cdrkit ]; } ''
+    cp ${userData} user-data
+    cp ${metaData} meta-data
+    genisoimage -volid cidata -joliet -rock -o $out user-data meta-data
+  '';
+in
+{
+  name = "node";
+
+  nodes.machine = {
+    imports = [ ../modules/node.nix ];
+    virtualisation.qemu.options = [ "-cdrom ${seed}" ];
+    # The seed names the machine.
+    networking.hostName = "";
+  };
+
+  testScript = ''
+    def check():
+        machine.wait_for_unit("multi-user.target")
+        machine.wait_for_unit("cloud-final.service")
+        machine.succeed("findmnt --kernel --type overlay /etc")
+        machine.succeed("grep -qx 'from cloud-init' /etc/kubernetes/seed")
+        machine.succeed("stat --format %a /etc/kubernetes/seed | grep -qx 600")
+        machine.succeed("hostname | grep -qx seeded")
+        machine.wait_for_open_port(22)
+        machine.succeed(
+            "install -m 600 ${snakeOilPrivateKey} /root/key",
+            "ssh -i /root/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+            " operator@localhost sudo -n id -u | grep -qx 0",
+        )
+        # Once per instance, not once per boot.
+        machine.succeed("grep -c ran /var/lib/runcmd | grep -qx 1")
+        failed = machine.succeed("systemctl --failed --no-legend --plain").strip()
+        assert failed == "", failed
+
+    with subtest("first boot"):
+        check()
+        uid = machine.succeed("id -u operator")
+
+    with subtest("after a reboot"):
+        machine.shutdown()
+        machine.start()
+        check()
+        assert machine.succeed("id -u operator") == uid
+  '';
+}

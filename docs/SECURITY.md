@@ -289,7 +289,7 @@ D28: SSH stays on, for debugging.
 - `sudo` without a password for the users Cluster API declares with a
   `sudo` line: cloud-init writes it to `/etc/sudoers.d`, which NixOS's
   sudoers does not include, so our module adds `@includedir
-  /etc/sudoers.d` (`security.sudo.extraConfig`; to verify, M1). Every
+  /etc/sudoers.d` (`security.sudo.extraConfig`, `tests/node.nix`). Every
   session audited (`pam_tty_audit`, auditd rules on `sudo` and on changes
   to users, [Audit](#audit)).
 - A node someone logged into is a node to replace (D12): changes made by

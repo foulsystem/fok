@@ -82,12 +82,11 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | `panic-on-corruption` passed through `systemd.verity_usr_options=` | [SECURITY](SECURITY.md#store-integrity) | M3 |
 | An EROFS store image identical across two builds | [BUILD](BUILD.md#signing) | M3 |
 | `systemd-repart` in the initrd ordered before the mounts it creates partitions for | [ARCHITECTURE](ARCHITECTURE.md#disk-layout) | M1 |
-| The `perlless` profile with a writable `/etc` overlay and `userborn` on a node: cloud-init adds users, kubeadm writes `/etc/kubernetes` (D35) | [ARCHITECTURE](ARCHITECTURE.md#systems) | M1 |
+| The `perlless` profile with a writable `/etc` overlay on a node: kubeadm writes `/etc/kubernetes` and its files survive a reboot (D35) | [ARCHITECTURE](ARCHITECTURE.md#systems) | M1 |
 | nixpkgs citations in RESEARCH re-checked against `nixos-26.11` (they were read on master, `23fe1d4c`) | [RESEARCH](RESEARCH.md#nixos) | M1 |
 | The PATH kubeadm needs | [ARCHITECTURE](ARCHITECTURE.md#kubernetes) | M1 |
 | containerd's CNI directory set to `/opt/cni/bin` | [ARCHITECTURE](ARCHITECTURE.md#kubernetes) | M1 |
 | cloud-init `runcmd` scripts run under D41's `noexec` `/var` | [HARDENING](HARDENING.md#executable-mounts) | M2 |
-| NixOS's sudo reading `/etc/sudoers.d` once our module includes it, where cloud-init writes Cluster API's `sudo` lines | [SECURITY](SECURITY.md#access) | M1 |
 | Cilium with `lockdown=integrity`, with no IPv6 stack, on the `nft` backend, with the legacy `x_tables` tables blocked and `xt_*` and `nft_compat` allowed | [HARDENING](HARDENING.md#kernel-options), [SECURITY](SECURITY.md#cis-level-2) | M1 |
 | The `rp_filter` values after Cilium and systemd have run; the Cilium commit that sets them | [HARDENING](HARDENING.md#reverse-path-filtering) | M1 |
 | `hash_pointers=` on 6.18; `debugfs=off` with Cilium and our tools | [HARDENING](HARDENING.md#command-line) | M1 |

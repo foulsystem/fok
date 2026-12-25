@@ -43,9 +43,10 @@ tree and the signed ESP content (D26). Shared modules, in `modules/`:
   false` and `system.switch.enable = false` (as NixOS's
   `profiles/image-based-appliance.nix` does), systemd in the initrd,
   systemd-networkd and systemd-resolved, chrony, OpenSSH, auditd,
-  AppArmor, hardening; `system.forbiddenDependenciesRegexes` for `nix`
-  and `gcc`, added to the profile's `perl`
-  (`nixos/modules/system/activation/top-level.nix:359-368`);
+  AppArmor, hardening; `system.forbiddenDependenciesRegexes` for `perl`,
+  `nix` and `gcc`
+  (`nixos/modules/system/activation/top-level.nix:359-368`), in place of
+  the profile's `perl`, which also matches a text file of AppArmor;
   `system.image.id` set to `fok` and `system.image.version` to the
   release tag, read back as `IMAGE_ID` and `IMAGE_VERSION` in
   `/etc/os-release`. `ID` stays `nixos`, so tools still recognise the
@@ -65,9 +66,10 @@ upper layer, writable (`system.etc.overlay.mutable`, default `true`,
 `nixos/modules/system/etc/etc.nix:110-112`), holds what
 kubeadm (`/etc/kubernetes`) and cloud-init (users, SSH keys) write. Users
 come from `userborn` with mutable users, so cloud-init still adds Cluster
-API's users (`nixos/modules/services/system/userborn.nix:101,226`). On a
-node: to verify, M1. If it fails, `/etc` stays NixOS's generated one
-(R10).
+API's users (`nixos/modules/services/system/userborn.nix:101,226`). What
+cloud-init writes works and survives a reboot (`tests/node.nix`);
+kubeadm on a node: to verify, M1. If it fails, `/etc` stays NixOS's
+generated one (R10).
 
 ## Boot
 
