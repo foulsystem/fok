@@ -117,7 +117,8 @@ runners, free for public repositories. Not QEMU emulation.
 
 - **amd64** is released: built, tested and published by CI (D14).
 - **arm64** is for development: built and published by CI the same way,
-  but an arm64 failure never blocks a release. On an arm64 Mac, a Linux
+  but an arm64 failure never blocks a release. CI runs no arm64 virtual
+  machine ([GitHub Actions](#github-actions)). On an arm64 Mac, a Linux
   builder (nix-darwin's `linux-builder`, or a Linux virtual machine) builds
   `aarch64-linux`, and the tests boot in QEMU with `-accel hvf`.
 - What is tested on the Mac is not what ships: anything
@@ -168,13 +169,18 @@ Public repositories, our CI only (D21).
 - Third-party actions pinned by commit, not by tag. Nix is installed by
   `NixOS/nix-installer-action`, whose `enable-kvm` input opens `/dev/kvm`
   to the build sandbox.
-- NixOS tests need KVM; GitHub's hosted Linux runners provide `/dev/kvm`
-  (on the arm64 runners: to verify, M1).
+- NixOS tests need KVM. GitHub's hosted amd64 runners provide `/dev/kvm`;
+  the arm64 ones do not (`kvm: HYP mode not available`, 2026-12-25), so
+  the arm64 job builds the system and the kernel and boots nothing.
 - Each `flake.lock` update also runs the nixpkgs tests of the pieces we
   depend on, which NixOS's channel does not wait for (R24).
 - Runner limits: 4 processors, 16 GB of memory, about 14 GB of free disk,
   6 hours per job, 10 GB of cache per repository. The kernel is the longest
   build.
+- Measured on amd64, 2026-12-25: the node system's closure is 814 MiB. The
+  kernel builds in 1 hour. Every check takes 1 h 28 min from nothing, 3 to
+  8 minutes when the kernel is cached; the two-node cluster test is
+  5 min 30 s of it.
 - Between runs, GitHub's cache keeps the results of the checks and every
   output of the kernel (`scripts/ci.nu`, under 1 GB compressed), so a run
   builds only what changed. GitHub drops the oldest entries over the

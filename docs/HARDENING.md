@@ -53,7 +53,7 @@ or iPXE passes another one: [ARCHITECTURE](ARCHITECTURE.md#boot).
 | `module.sig_enforce=1` | D17 | |
 | `audit=1 audit_backlog_limit=8192` | CIS, STIG | |
 | `ipv6.disable=1` | D15 | |
-| `init_on_free=1 page_alloc.shuffle=1 slab_nomerge randomize_kstack_offset=on` | KSPP | `init_on_alloc` is nixpkgs' default. Memory bandwidth cost: to verify, M1 |
+| `init_on_free=1 page_alloc.shuffle=1 slab_nomerge randomize_kstack_offset=on` | KSPP | `init_on_alloc` is nixpkgs' default. Cost of `init_on_free`: [RESEARCH](RESEARCH.md#cost-of-init_on_free) |
 | `vsyscall=none` (amd64) | KSPP | |
 | `debugfs=off`, `hash_pointers=always` | KSPP | Cilium runs without debugfs (`tests/cluster.nix`) |
 | `lsm=` with AppArmor and IPE | D5, D40 | Written by NixOS from `security.lsm`, which `security.apparmor` fills; the exact list asserted on the built system. Lockdown is an early security module, active whatever this list |
