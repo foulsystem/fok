@@ -2,44 +2,27 @@
 # boot grows the root and creates the other partitions before mounting them.
 { lib, ... }:
 
+let
+  fromImage = import ./from-image.nix;
+in
 {
   name = "disk-image";
 
   nodes.machine = {
     imports = [
+      fromImage.module
       ../modules/node.nix
-      ../modules/disk-image.nix
     ];
     # Without a seed, it waits minutes for a metadata service.
     services.cloud-init.enable = lib.mkForce false;
-
-    # Boot from the image alone, through the firmware.
-    virtualisation = {
-      directBoot.enable = false;
-      fileSystems = lib.mkVMOverride { };
-      mountHostNixStore = false;
-      useEFIBoot = true;
-    };
   };
 
   testScript =
     { nodes, ... }:
     ''
-      import os
       import subprocess
-      import tempfile
 
-      disk = tempfile.NamedTemporaryFile()
-      subprocess.run(
-          [
-              "${nodes.machine.virtualisation.qemu.package}/bin/qemu-img", "create",
-              "-f", "qcow2", "-F", "raw",
-              "-b", "${nodes.machine.system.build.image}/${nodes.machine.image.filePath}",
-              disk.name, "40G",
-          ],
-          check=True,
-      )
-      os.environ["NIX_DISK_IMAGE"] = disk.name
+      ${fromImage.createDisk "machine" nodes.machine}
 
       CREATED = ["/var", "/var/lib/etcd", "/var/tmp", "/var/log", "/var/log/audit", "/home"]
 
@@ -50,10 +33,13 @@
           machine.succeed("findmnt --noheadings --output SOURCE /nix/store | grep -q /dev/mapper/usr")
           machine.succeed("/usr/bin/env true")
           for path in ["/"] + CREATED:
-              name = path.strip("/").replace("/", "-") or "root"
-              source = machine.succeed(f"findmnt --noheadings --output SOURCE {path}").strip()
+              name = "fok-" + (path.strip("/").replace("/", "-") or "root")
+              source, options = machine.succeed(
+                  f"findmnt --noheadings --output SOURCE,OPTIONS {path}"
+              ).split()
               label = machine.succeed(f"lsblk --noheadings --nodeps --output PARTLABEL {source}").strip()
               assert label == name, f"{path} is on {source}, labelled {label}"
+              assert {"nodev", "nosuid"} <= set(options.split(",")), f"{path}: {options}"
           failed = machine.succeed("systemctl --failed --no-legend --plain").strip()
           assert failed == "", failed
           return machine.succeed("lsblk --noheadings --list --output PARTLABEL,PARTUUID,SIZE /dev/vda")

@@ -82,6 +82,13 @@ in
       "vm.panic_on_oom" = 0;
     };
 
+    # etcd has its own volume (D37), and kubeadm refuses a directory that is not
+    # empty: remove what mkfs.ext4 left there.
+    systemd.tmpfiles.rules = [
+      "d /var/lib/etcd 0700 root root"
+      "r /var/lib/etcd/lost+found"
+    ];
+
     # Cilium's host firewall is the node's (D29).
     networking.firewall.enable = false;
 

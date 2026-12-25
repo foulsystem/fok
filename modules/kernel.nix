@@ -158,6 +158,7 @@ in
     "hash_pointers=always"
     "proc_mem.force_override=ptrace"
     "panic=10"
+    "boot.panic_on_fail"
   ]
   ++ lib.optional isx86_64 "vsyscall=none";
   networking.enableIPv6 = false;

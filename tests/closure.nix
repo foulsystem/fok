@@ -8,11 +8,12 @@ let
   node =
     extra:
     (pkgs.nixos {
-      imports = [ ../modules/node.nix ];
-      fileSystems."/" = {
-        device = "/dev/disk/by-label/root";
-        fsType = "ext4";
-      };
+      imports = [
+        ../modules/node.nix
+        ../modules/kubernetes.nix
+        ../modules/disk-image.nix
+      ];
+      fok.kubernetes.minor = "1.36";
       environment.systemPackages = extra;
     }).config;
 

@@ -41,8 +41,6 @@ in
   nodes.machine = {
     imports = [ ../modules/node.nix ];
     virtualisation.qemu.options = [ "-cdrom ${seed}" ];
-    # The seed names the machine.
-    networking.hostName = "";
   };
 
   testScript = ''
@@ -61,17 +59,20 @@ in
         )
         # Once per instance, not once per boot.
         machine.succeed("grep -c ran /var/lib/runcmd | grep -qx 1")
+        served = machine.succeed("ssh-keyscan -t ed25519 localhost | cut -d ' ' -f 2,3")
+        assert served.strip(), "no host key"
         failed = machine.succeed("systemctl --failed --no-legend --plain").strip()
         assert failed == "", failed
+        return served
 
     with subtest("first boot"):
-        check()
+        host_key = check()
         uid = machine.succeed("id -u operator")
 
     with subtest("after a reboot"):
         machine.shutdown()
         machine.start()
-        check()
+        assert check() == host_key, "the SSH host key changed"
         assert machine.succeed("id -u operator") == uid
   '';
 }
