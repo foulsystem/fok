@@ -9,7 +9,7 @@
 | The provider's network, API or iPXE serving another program to a machine without Secure Boot | An installed disk stays closed (PCR 4). An install is not protected (R27) |
 | An iPXE script adding an initrd or a cmdline to our signed image | PCR 9, which the kernel extends with the initrd and cmdline it really gets ([below](#disk-encryption)) |
 | A disk whose LUKS header is replaced by an attacker's, with the same identifiers, so that our signed initrd boots the attacker's root, which then asks the TPM for the real key | The key is also bound to PCR 15 being zero; the initrd measures every opened volume into PCR 15 and stops if it did not ([below](#disk-encryption)) |
-| Our own installer booted on an installed machine | A different program, so PCR 4 differs and the TPM refuses; with Secure Boot, a different `db` key, so PCR 7 differs (D8; to verify, M3). It can still wipe the machine |
+| Our own installer booted on an installed machine | A different program, so PCR 4 differs and the TPM refuses; with Secure Boot, a different `db` key, so PCR 7 differs (D8, [below](#disk-encryption)). It can still wipe the machine |
 | A compromised container | AppArmor, seccomp by default, CIS Level 2 controls, kernel hardening ([HARDENING](HARDENING.md)), read-only `/nix/store`, signed modules only |
 | Root on a running node loading code into the kernel | Module signature enforcement, lockdown `integrity`, an IPE policy that loads only this release's modules (D40, R26) |
 | Root on a running node, or anyone with the disk, changing the system's files | The store, and the base of `/etc` with D35, is a read-only image checked block by block against a hash in the unified kernel image (dm-verity, [below](#store-integrity)). Root can replace that image on the ESP: Secure Boot then refuses to start it, and without Secure Boot the disk stays closed (PCR 4, bare metal). Not covered: `/etc`'s upper layer, `/var` (R10) |
@@ -189,8 +189,7 @@ and initrd: Secure Boot where it is on, else PCR 4 on bare metal, and
 nothing in virtual machines (R17):
 
 - **The route nixpkgs' `image.repart.verityStore` takes**
-  (`nixos/modules/image/repart-verity-store.nix:85-120,147-177` on
-  `nixos-26.11` `ff8c1669a`):
+  (`nixos/modules/image/repart-verity-store.nix:85-120,147-177`):
   partitions with `Verity = "data"`, `Verity = "hash"` and
   `Format = "erofs"`; `usrhash=` on the cmdline; systemd's veritysetup
   generator opens the image as `/dev/mapper/usr`, mounted on `/usr`, and
@@ -213,7 +212,7 @@ nothing in virtual machines (R17):
   container image shipped in the system, and the base of `/etc` with D35.
   Not covered: `/etc`'s upper layer (R10), and `/var`.
 - **Size**: the whole closure, container images of the version included,
-  in one image. Measured on the first build.
+  in one image. Measured: [BUILD](BUILD.md#github-actions).
 
 ## Network boot integrity
 
