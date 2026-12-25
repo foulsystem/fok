@@ -1,0 +1,24 @@
+name: betterleaks
+
+# Secret scanning of the git history (foulsystem/.github's betterleaks.yml), on each pull request, each push to main
+# and by hand; findings in code scanning (tool `betterleaks`). The pushes to main upload the analysis code scanning
+# compares a pull request's with.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  betterleaks:
+    permissions:
+      contents: read
+      security-events: write
+    uses: foulsystem/.github/.github/workflows/betterleaks.yml@main

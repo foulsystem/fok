@@ -1,0 +1,10 @@
+# GitHub-hosted labels newer than actionlint's list.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+
+paths:
+  # `cache-mode`, of September 2026, is newer than actionlint 1.7.12.
+  .github/workflows/scorecard.yml:
+    ignore:
+      - 'unexpected key "cache-mode"'

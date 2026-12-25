@@ -1,0 +1,11 @@
+// The shared preset brings GitHub Actions, the `# renovate:` comments of workflows, its automerge policy (non-major
+// updates under .github/, patch, digest and pin updates from 1.0.0) and weekly lock file maintenance. The rules here
+// are this repository's own. Not covered: the versions and hashes of kubernetes/*.json and of tests/, which Renovate
+// cannot compute.
+{
+    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+    // The shared preset at HEAD of main.
+    "extends": ["github>foulsystem/.github:renovate.default.json5"],
+    // Off by default in Renovate. Updates flake.lock through the preset's lock file maintenance.
+    "nix": { "enabled": true },
+}

@@ -166,6 +166,11 @@ Public repositories, our CI only (D21).
 - Pull requests, including from forks, build and test only; forks get no
   secrets anyway. Jobs that check out pull request code run on
   `pull_request`, never `pull_request_target`.
+- Workflow linting, commit and branch names, secret scanning, dependency
+  review and the checks of `renovate.json5` and `security-insights.yml`
+  are `foulsystem/.github`'s shared workflows, called at `@main` so that a
+  change there reaches every repository. `scorecard.yml` is a copy of
+  `foulsystem/meta`'s: the Scorecard API refuses a shared workflow.
 - Third-party actions pinned by commit, not by tag. Nix is installed by
   `NixOS/nix-installer-action`, whose `enable-kvm` input opens `/dev/kvm`
   to the build sandbox.
@@ -186,5 +191,7 @@ Public repositories, our CI only (D21).
   builds only what changed. GitHub drops the oldest entries over the
   limit. Pull requests read the entries of `main` and cannot write them.
   The entries are not signed: the publishing job never restores them.
-- From M5, Renovate opens the weekly pull requests: `flake.lock` (its `nix`
-  manager), Kubernetes patch versions, pinned actions.
+- Renovate (`renovate.json5`, on the organization's preset) opens pull
+  requests for `flake.lock`, weekly, and for pinned actions. disko stays at
+  the tag written in `flake.nix`. From M5, Kubernetes patch versions too:
+  their hashes in `kubernetes/` need a script.

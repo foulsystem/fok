@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://www.schemastore.org/zizmor.json
+
+rules:
+  # foulsystem/.github's workflows are called at `@main` on purpose: they ship to every repository at once.
+  unpinned-uses:
+    config:
+      policies:
+        "foulsystem/*": ref-pin

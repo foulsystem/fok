@@ -37,5 +37,6 @@ the flake's Nushell and `nu-lint.toml`, not the ones on your PATH.
 ## Commits
 
 - Conventional Commits subject: `docs: ...`, `feat(installer): ...`.
+- Branches are named `type/description`: `fix/etcd-volume`. CI checks both.
 - Sign off every commit: `git commit -s`. Never `-S`.
 - `plan/` holds local working notes and is ignored by git.
