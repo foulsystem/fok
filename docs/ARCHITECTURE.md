@@ -185,16 +185,19 @@ server:
 module (`nixos/modules/image/repart.nix`): an ESP, the store image and its
 hash tree as two partitions, and the root partition. `seed` is set to our
 own fixed value, so partition identifiers are not those of every other
-NixOS image (`nixos/modules/image/repart-image.nix:179-181`). On first boot, `systemd-repart` in
-the initrd grows the root and creates the `/var`, `/var/lib/etcd`,
-`/var/tmp`, `/var/log`, `/var/log/audit` and `/home` partitions, with
-the bare metal mount options (`noexec` from M2) and `/tmp` as tmpfs, in
+NixOS image (`nixos/modules/image/repart-image.nix:179-181`). On first
+boot, `systemd-repart` in the initrd grows the root and creates the
+`/var`, `/var/lib/etcd`, `/var/tmp`, `/var/log`, `/var/log/audit` and
+`/home` partitions, with the bare metal mount options (`noexec` from M2) and `/tmp` as tmpfs, in
 the remaining space (`boot.initrd.systemd.repart`). Their labels start
 with `fok-`, since a label is looked up on every attached volume (R29).
-Their mounts wait for the partition labels, and `systemd-repart` formats a partition before it writes it to
-the partition table (`src/repart/repart.c:8743,8764`, systemd v262.2), so
-none is mounted too early (`tests/disk-image.nix`). Unencrypted: no virtual TPM on OVHcloud Public
-Cloud ([SECURITY](SECURITY.md#disk-encryption)).
+Their mounts wait for the partition labels, and `systemd-repart` formats
+a partition before it writes it to the partition table
+(`src/repart/repart.c:8743,8764`, systemd v262.2), so none is mounted too
+early (`tests/disk-image.nix`). The smallest disk is 32 GiB: the minimum
+sizes in `modules/disk-image.nix` add up to 28 GiB, and the ESP and the
+store take 3 more. Unencrypted: no virtual TPM on OVHcloud Public Cloud
+([SECURITY](SECURITY.md#disk-encryption)).
 
 The store image and its hash tree for bare metal come from the same
 build: `image.repart.split = true`, with `SplitName=` on the two

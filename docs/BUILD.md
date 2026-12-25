@@ -179,9 +179,8 @@ Public repositories, our CI only (D21).
   build.
 - Measured on amd64, 2026-12-25: the node system's closure is 2.6 GiB,
   Kubernetes and its images included. The kernel builds in 1 hour. Every
-  check takes 1 h 30 to 1 h 50 min from nothing, 3 to
-  8 minutes when the kernel is cached; the two-node cluster test is
-  5 min 30 s of it.
+  check takes 1 h 30 to 1 h 50 min from nothing, and
+  18 minutes when the kernel is cached and the node system changed.
 - Between runs, GitHub's cache keeps the results of the checks and every
   output of the kernel (`scripts/ci.nu`, under 1 GB compressed), so a run
   builds only what changed. GitHub drops the oldest entries over the
