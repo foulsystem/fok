@@ -18,6 +18,18 @@ def check-paths []: nothing -> list<string> {
     | values
 }
 
+# Store paths a binary cache holds
+#
+# Named one by one because `nix copy --all` through the Nix daemon copies a path
+# before those it refers to, and fails.
+def cached-paths [
+    directory: path # the binary cache's directory
+]: nothing -> list<string> {
+    glob ($directory | path join "*.narinfo")
+    | each {|file| open --raw $file | lines | parse "StorePath: {path}" | get path }
+    | flatten
+}
+
 # Keep the results of the flake's checks between CI runs
 def main []: nothing -> nothing {
     help main
@@ -30,8 +42,9 @@ def main []: nothing -> nothing {
 def "main import" [
     directory: path # the binary cache's directory
 ]: nothing -> nothing {
-    if ($directory | path exists) {
-        ^nix copy --all --no-check-sigs --from (store-url $directory)
+    let cached = cached-paths $directory
+    if ($cached | is-not-empty) {
+        ^nix copy --no-check-sigs --from (store-url $directory) ...$cached
     }
 }
 
