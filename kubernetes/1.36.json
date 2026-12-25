@@ -1,0 +1,79 @@
+{
+  "version": "1.36.8",
+  "hash": "sha256-fWIqp59gQdpwbYbVn9APLgUrBEhWD8dG5UmMgbP3B0s=",
+  "go": "1_26",
+  "images": [
+    {
+      "name": "registry.k8s.io/kube-apiserver",
+      "tag": "v1.36.8",
+      "digest": "sha256:53c232344d9313d867f6d85dbc3d777e81afe16d03143e6e300a394b545ef0cf",
+      "hash": {
+        "amd64": "sha256-x5nYBkZLPUimFVFVFD066wHQvF/g2x/ETe/utlM3wI4=",
+        "arm64": "sha256-8oOTeOBn58nNGXjehMXXQUm+dlHiiURcjOPfEBSEXE4="
+      }
+    },
+    {
+      "name": "registry.k8s.io/kube-controller-manager",
+      "tag": "v1.36.8",
+      "digest": "sha256:8f920f0c0da7bc5b31e0135a4894aa9e3c57b77a68838499ec2035c11ef8c1f6",
+      "hash": {
+        "amd64": "sha256-kQI9Dfmb81ZyjyxbSHKL7omhPEUs/8bVc0EI8HlrZ3k=",
+        "arm64": "sha256-LpE5HQSmoOP3rHr+YjUhLDvChUBM89UPWfFtKoV+gPc="
+      }
+    },
+    {
+      "name": "registry.k8s.io/kube-scheduler",
+      "tag": "v1.36.8",
+      "digest": "sha256:26efb6e760ab62325e2ae8f85098b1bab0808882e840c0771821deb816f5dc47",
+      "hash": {
+        "amd64": "sha256-jVBnjp5mqWYxcK71+mda0dGg88cN0wvI0+E4UTrdOl0=",
+        "arm64": "sha256-hpNLzBwjiqT8OSvGpGGTabKNqlxL14jnKl3tMFDUG8M="
+      }
+    },
+    {
+      "name": "registry.k8s.io/etcd",
+      "tag": "3.6.8-0",
+      "digest": "sha256:397189418d1a00e500c0605ad18d1baf3b541a1004d768448c367e48071622e5",
+      "hash": {
+        "amd64": "sha256-x0Mlp0VwrcjfrAqb7iG4yYqV0Sy9pVaMtYb489iuZFo=",
+        "arm64": "sha256-FUjIaL51wuxJG4pBBJnbfdUyAykzzpO0CI2uwFQ8OcA="
+      }
+    },
+    {
+      "name": "registry.k8s.io/coredns/coredns",
+      "tag": "v1.14.2",
+      "digest": "sha256:e7e6440cfd1e919280958f5b5a6ab2b184d385bba774c12ad2a9e1e4183f90d9",
+      "hash": {
+        "amd64": "sha256-noqA8wznGsqIlFcPlXDbN9hKaAhwlkJsdj/sYlHtxDw=",
+        "arm64": "sha256-NmYAClHMw9SvOobXzmtnvybXLiOOw8/ESBRyzJtHlkw="
+      }
+    },
+    {
+      "name": "registry.k8s.io/pause",
+      "tag": "3.10.2",
+      "digest": "sha256:f548e0e8e3dc1896ca956272154dde3314e8cc4fde0a57577ee9fa1c63f5baf4",
+      "hash": {
+        "amd64": "sha256-cUFZbZrduX9FQBtrZnceMqXtK0qgRwFqySZT2YlPOJs=",
+        "arm64": "sha256-M8EdukbZ0cHiswRfkKo1umwnq0eCcvCbWHvMCISpFac="
+      }
+    },
+    {
+      "name": "quay.io/cilium/cilium",
+      "tag": "v1.20.6",
+      "digest": "sha256:1c74d06a0214bb81b427a4b1f975834664348aad8519b0a1b070b90a0db6fee7",
+      "hash": {
+        "amd64": "sha256-/gXMQsk4X+gl1dwb5i1taFVkTsYk9m2dq2tGU7Lg4I4=",
+        "arm64": "sha256-c2H1vYw1MdYqYjkRLooB04MWh4mJTk6eMSOWGnNtH8Q="
+      }
+    },
+    {
+      "name": "quay.io/cilium/operator-generic",
+      "tag": "v1.20.6",
+      "digest": "sha256:f921e4fa5085f5b9f4d58778e41abe523c67ddc06903968c28554506fb37ad6c",
+      "hash": {
+        "amd64": "sha256-UXjGu3pM6hrgiUSK2jIoX9y/II4Ex1/IGbapQ9u6pjc=",
+        "arm64": "sha256-AbF9c5HIIVEzN0Sx1diplxEsNp79LT/K4pYF4zuMnyA="
+      }
+    }
+  ]
+}

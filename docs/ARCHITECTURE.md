@@ -67,9 +67,8 @@ upper layer, writable (`system.etc.overlay.mutable`, default `true`,
 kubeadm (`/etc/kubernetes`) and cloud-init (users, SSH keys) write. Users
 come from `userborn` with mutable users, so cloud-init still adds Cluster
 API's users (`nixos/modules/services/system/userborn.nix:101,226`). What
-cloud-init writes works and survives a reboot (`tests/node.nix`);
-kubeadm on a node: to verify, M1. If it fails, `/etc` stays NixOS's
-generated one (R10).
+cloud-init and kubeadm write works and survives a reboot
+(`tests/node.nix`, `tests/cluster.nix`).
 
 ## Boot
 
@@ -343,9 +342,11 @@ system (D3). What that data holds:
   through `systemctl`
   (`cmd/kubeadm/app/util/initsystem/initsystem_unix.go`, which knows only
   systemd and OpenRC).
-- **The PATH cloud-init's `runcmd` sees** holds what kubeadm's preflight
-  checks and calls: `crictl`, `conntrack`, `ip`, `iptables`, `mount`,
-  `nsenter`, `ethtool` (exact list to verify, M1).
+- **The PATH cloud-init's `runcmd` sees**: `kubeadm`, `kubectl` and
+  `crictl`, added to what NixOS's cloud-init module sets. kubeadm's
+  preflight wants `losetup`, `mount` and `cp` there, and `conntrack` only
+  before 1.32 (`cmd/kubeadm/app/preflight/checks_linux.go`,
+  `addExecChecks`, v1.36.8). The kubelet's unit has its own PATH.
 - **cgroups version 2 only**, systemd cgroup driver in containerd and
   kubelet; kernel modules `overlay` and `br_netfilter`; image-builder's
   conventions (`kubernetes-sigs/image-builder`) otherwise.
@@ -387,7 +388,7 @@ system (D3). What that data holds:
 - **CNI**: Cilium installs its plugin into `/opt/cni/bin` and its
   configuration into `/etc/cni/net.d`. containerd's CNI directory is set to
   `/opt/cni/bin`, not the store path NixOS's containerd module uses by
-  default (to verify, M1).
+  default.
 - **Kubernetes CIS defaults** in the `KubeadmConfigTemplate` and
   `KubeadmControlPlane` templates we publish: API server audit policy,
   its log at `/var/log/kubernetes/audit/audit.log` with
