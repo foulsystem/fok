@@ -73,24 +73,29 @@ Done when:
 - Q7 is decided from a Cilium benchmark with `bpf_jit_harden` 0 and 2,
   and HARDENING holds the value;
 - Q10 is answered from one run of the CIS automated checks;
-- the two-node cluster of M1 runs with the `noexec` mounts and their
-  listed exceptions, and a program written to `/var/tmp`, `/` or `/run`
-  does not run (D41);
+- the two-node cluster of M1, booted from its disk images since NixOS's
+  tests replace the mounts of other machines, runs with the `noexec`
+  mounts and their listed exceptions, and a program written to
+  `/var/tmp`, `/` or `/run` does not run (D41);
 - `nix flake check` fails on a service that keeps every capability
   without a listed reason (D42).
 
 ## M3: store integrity and the disk key, in a virtual machine
 
-The store image and its hash tree (`image.repart`), the unified kernel
-image with `usrhash=` built by nixpkgs and signed with `systemd-sbsign`
-by the publishing job's code with test keys (D26, D7); the bare metal layout
-(RAID, LUKS, LVM) built by disko in a virtual machine.
+M1 already builds the store image, its hash tree and the unified kernel
+image with `usrhash=`, unsigned, and boots them on the virtual machine
+layout (`tests/disk-image.nix`). What remains: that image signed with
+`systemd-sbsign` by the publishing job's code with test keys (D26, D7);
+the bare metal layout (RAID, LUKS, LVM) built by disko in a virtual
+machine.
 
 Done when, in boot tests under OVMF with a software TPM, without Secure
 Boot unless a line says so:
 
 - the node boots on the virtual machine layout and on the bare metal
   layout (R21);
+- a virtual machine boots from its own root with a second disk attached
+  whose partition carries the same label, or R29 is accepted;
 - one changed byte in the store image panics the machine, and the panic's
   log is in the next boot's journal (D36);
 - IPE, its policy signed inside the unified kernel image, refuses a module
@@ -113,7 +118,9 @@ Boot unless a line says so:
 
 The disk image in Glance, the Cluster API OpenStack provider, the kubeadm
 providers with our templates, on OVHcloud Public Cloud; Vector and the
-node exporter as DaemonSets.
+node exporter as DaemonSets. Time (D34): NTS, our servers, and the wait
+for the clock before kubeadm and the kubelet. The node settings of
+[ARCHITECTURE](ARCHITECTURE.md#kubernetes).
 
 Done when a cluster of three control plane and three worker nodes:
 
@@ -132,9 +139,10 @@ Also: R17 updated with OVHcloud's answer, or the date it was asked.
 
 ## M5: releases
 
-The weekly release (D13): bumps, builds of every system, signing in the
-protected environment, store images and manifests published, software
-bill of materials, vulnerability scan (D22).
+The weekly release (D13): bumps by Renovate, `system.image.version`,
+builds of every system, signing in the protected environment, store
+images and manifests published, software bill of materials,
+vulnerability scan (D22).
 
 Done when:
 

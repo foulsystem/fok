@@ -17,8 +17,8 @@ Everything is built from one flake in this repository
 - **Compiler hardening**: nixpkgs' defaults
   ([RESEARCH](RESEARCH.md#nixos)). System hardening is our own module
   ([HARDENING](HARDENING.md)).
-- A developer builds exactly what CI builds: `nix build
-  .#nodeMetal-1_37`, `nix flake check` for the tests.
+- A developer builds exactly what CI builds: `nix flake check` for the
+  tests, and `nix build .#nodeMetal-1_37` once that output exists (M6).
 
 ## Kernel
 
@@ -30,7 +30,7 @@ stable releases, which reach us with the weekly `flake.lock` update.
 - **Our options**: the Kernel Self Protection Project's recommendations
   where nixpkgs differs, Cilium's eBPF requirements (BTF included), and
   removal of what a node never needs, each with its source (D24). The
-  list, and the check that runs on it in CI:
+  list, and the check that runs on it in CI from M2:
   [HARDENING](HARDENING.md#kernel-options).
 - **Module signatures without a key**: nixpkgs replaces the kernel's
   module signing step with `kmodigest`
@@ -116,8 +116,8 @@ amd64 on `ubuntu-24.04`, arm64 on `ubuntu-24.04-arm`, GitHub's hosted
 runners, free for public repositories. Not QEMU emulation.
 
 - **amd64** is released: built, tested and published by CI (D14).
-- **arm64** is for development: built and published by CI the same way,
-  but an arm64 failure never blocks a release. CI runs no arm64 virtual
+- **arm64** is for development: CI builds the system and the kernel and
+  publishes neither, and an arm64 failure never blocks a release. CI runs no arm64 virtual
   machine ([GitHub Actions](#github-actions)). On an arm64 Mac, a Linux
   builder (nix-darwin's `linux-builder`, or a Linux virtual machine) builds
   `aarch64-linux`, and the tests boot in QEMU with `-accel hvf`.
@@ -177,8 +177,9 @@ Public repositories, our CI only (D21).
 - Runner limits: 4 processors, 16 GB of memory, about 14 GB of free disk,
   6 hours per job, 10 GB of cache per repository. The kernel is the longest
   build.
-- Measured on amd64, 2026-12-25: the node system's closure is 814 MiB. The
-  kernel builds in 1 hour. Every check takes 1 h 28 min from nothing, 3 to
+- Measured on amd64, 2026-12-25: the node system's closure is 2.6 GiB,
+  Kubernetes and its images included. The kernel builds in 1 hour. Every
+  check takes 1 h 30 to 1 h 50 min from nothing, 3 to
   8 minutes when the kernel is cached; the two-node cluster test is
   5 min 30 s of it.
 - Between runs, GitHub's cache keeps the results of the checks and every
@@ -186,5 +187,5 @@ Public repositories, our CI only (D21).
   builds only what changed. GitHub drops the oldest entries over the
   limit. Pull requests read the entries of `main` and cannot write them.
   The entries are not signed: the publishing job never restores them.
-- Renovate opens the weekly pull requests: `flake.lock` (its `nix`
+- From M5, Renovate opens the weekly pull requests: `flake.lock` (its `nix`
   manager), Kubernetes patch versions, pinned actions.

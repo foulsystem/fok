@@ -25,13 +25,14 @@
 
 ## Systems
 
-One flake, in this repository. Its outputs, per architecture:
+One flake, in this repository. Its outputs, per architecture; only `checks`
+exists today, the others come with the milestone named:
 
 | Output | What it is |
 |---|---|
-| `nodeMetal-1_38`, `nodeMetal-1_37`, `nodeMetal-1_36` | bare metal node systems, one per Kubernetes minor |
-| `nodeOpenstack-1_37`, ... | virtual machine node systems; their disk images |
-| `installer` | the PXE installer for bare metal |
+| `nodeMetal-1_38`, `nodeMetal-1_37`, `nodeMetal-1_36` | bare metal node systems, one per Kubernetes minor (M6) |
+| `nodeOpenstack-1_37`, ... | virtual machine node systems; their disk images (M4) |
+| `installer` | the PXE installer for bare metal (M6) |
 | `checks` | what `nix flake check` runs: NixOS virtual machine tests (boot, Cluster API, CIS controls), the service capability check (D42), the kernel options check, script lint and tests |
 
 A node system is a NixOS configuration built into one store path (its
@@ -48,17 +49,21 @@ tree and the signed ESP content (D26). Shared modules, in `modules/`:
   (`nixos/modules/system/activation/top-level.nix:359-368`), in place of
   the profile's `perl`, which also matches a text file of AppArmor;
   `system.image.id` set to `fok` and `system.image.version` to the
-  release tag, read back as `IMAGE_ID` and `IMAGE_VERSION` in
+  release tag (M5), read back as `IMAGE_ID` and `IMAGE_VERSION` in
   `/etc/os-release`. `ID` stays `nixos`, so tools still recognise the
   distribution underneath.
-- `kubernetes.nix`: containerd, runc, CNI plugins, `kubelet`, `kubeadm`,
+- `kernel.nix`: our kernel, its options, cmdline and module certificates
+  ([HARDENING](HARDENING.md#kernel-options)).
+- `kubernetes.nix`: containerd, runc, `kubelet`, `kubeadm`,
   `kubectl`, `cri-tools`, the kubelet unit, sysctls, modules, images
   imported for the version.
-- `metal.nix`: disko layout, mdadm, LUKS2 unlock with the TPM, NoCloud
+- `disk-image.nix`: the virtual machines' image layout, first-boot
+  partitioning, config drive and metadata service datasources, serial
+  console.
+- `metal.nix` (M3): disko layout, mdadm, LUKS2 unlock with the TPM, NoCloud
   datasource.
-- `openstack.nix`: image layout, first-boot partitioning, config drive and
-  metadata service datasources.
-- `cis.nix`: the CIS controls ([SECURITY](SECURITY.md#cis-level-2)).
+- `openstack.nix` (M4): what is OpenStack's own.
+- `cis.nix` (M2): the CIS controls ([SECURITY](SECURITY.md#cis-level-2)).
 
 `/etc` (D35): the `perlless` profile mounts it as an overlay whose lower
 layer is an EROFS image in the store, so dm-verity covers it, and whose
@@ -169,6 +174,10 @@ server:
   warns that the `mdmon` service crashes
   (`nixos/modules/tasks/swraid.nix:15-16,59-63`). A degraded array
   replaces the machine (D30, Q3, [Observability](#observability)).
+- kubeadm refuses an etcd directory that is not empty
+  (`cmd/kubeadm/app/preflight/checks.go:278-298,1051`, v1.36.8), and
+  `mkfs.ext4` leaves `lost+found` in it: systemd-tmpfiles removes it at
+  boot (`modules/kubernetes.nix`).
 - The etcd volume exists on every machine, since one system serves both
   roles; small on workers. Volume sizes: Q5.
 
@@ -179,9 +188,10 @@ own fixed value, so partition identifiers are not those of every other
 NixOS image (`nixos/modules/image/repart-image.nix:179-181`). On first boot, `systemd-repart` in
 the initrd grows the root and creates the `/var`, `/var/lib/etcd`,
 `/var/tmp`, `/var/log`, `/var/log/audit` and `/home` partitions, with
-the bare metal mount options and `/tmp` as tmpfs, in the remaining space
-(`boot.initrd.systemd.repart`). Their mounts wait for the partition
-labels, and `systemd-repart` formats a partition before it writes it to
+the bare metal mount options (`noexec` from M2) and `/tmp` as tmpfs, in
+the remaining space (`boot.initrd.systemd.repart`). Their labels start
+with `fok-`, since a label is looked up on every attached volume (R29).
+Their mounts wait for the partition labels, and `systemd-repart` formats a partition before it writes it to
 the partition table (`src/repart/repart.c:8743,8764`, systemd v262.2), so
 none is mounted too early (`tests/disk-image.nix`). Unencrypted: no virtual TPM on OVHcloud Public
 Cloud ([SECURITY](SECURITY.md#disk-encryption)).
@@ -313,7 +323,7 @@ cloud-init, patched for NixOS (D4).
   its keys.
 - cloud-init renders `## template: jinja` user data, runs `runcmd` once per
   instance after the network and the clock ([Time](#time)) from
-  `/var/lib/cloud/instance/scripts`, an exception to D41's `noexec` `/var`
+  `/var/lib/cloud/instance/scripts`, under an exception to D41's `noexec` `/var`
   ([HARDENING](HARDENING.md#executable-mounts)), and writes
   network configuration for systemd-networkd (`renderers = [ "networkd" ]`,
   `nixos/modules/services/system/cloud-init.nix:122-123`).
@@ -340,7 +350,7 @@ system (D3). What that data holds:
   `/var/lib/kubelet/kubeadm-flags.env`, `--config=/var/lib/kubelet/config.yaml`,
   `--bootstrap-kubeconfig=/etc/kubernetes/bootstrap-kubelet.conf`,
   `--kubeconfig=/etc/kubernetes/kubelet.conf`, `Restart=always`, after
-  the clock is synchronised. Enabled from boot, it restarts until kubeadm
+  the clock is synchronised (M4, [Time](#time)). Enabled from boot, it restarts until kubeadm
   writes its configuration. kubeadm starts and restarts the kubelet
   through `systemctl`
   (`cmd/kubeadm/app/util/initsystem/initsystem_unix.go`, which knows only
@@ -433,7 +443,7 @@ No prior art found for Cluster API's kubeadm providers on NixOS (risk R9).
 - systemd-networkd leaves Cilium's routes, rules and links alone:
   `ManageForeignRoutes=no`, `ManageForeignRoutingPolicyRules=no`,
   `ManageForeignNextHops=no`, and `lxc*`, `cilium_*`, `veth*`, `tmp*`
-  unmanaged.
+  unmanaged (the links: M4).
 - **DNS**: systemd-resolved with the network's servers and no fallback
   servers (`services.resolved.settings.Resolve.FallbackDNS` empty,
   proposed), so systemd's built-in public resolvers are never used. kubelet reads
@@ -479,6 +489,9 @@ systemd-timesyncd.
   clock at boot: servers keep theirs in the hardware clock. Reaching the
   servers from OVHcloud (TCP 4460 for key exchange) and starting with a
   wrong hardware clock: to verify, M4.
+Built so far: chrony with NixOS's default servers. NTS, our servers and
+the wait below come with M4.
+
 - A unit running `chronyc waitsync` orders `time-sync.target`;
   cloud-init's `runcmd` and kubelet start after it, since joining a
   cluster checks certificates. A node that never synchronises never
@@ -582,7 +595,8 @@ workers. For an OS-only change, the canary goes first.
 - Each new NixOS release (May and November) is adopted within its first
   month: the previous one stops getting fixes one month after (R5).
 - One system per supported Kubernetes minor and platform (bare metal,
-  OpenStack): 6 amd64 systems a week, plus arm64 for development. A minor
+  OpenStack): 6 amd64 systems a week with three minors, plus arm64 for
+  development. A minor
   is supported once a stable Cilium is tested with it. That is 1.36 today:
   Cilium v1.20.6 tests 1.33 to 1.36, its main branch 1.37
   (`Documentation/network/kubernetes/compatibility.rst`). 1.37 and 1.38

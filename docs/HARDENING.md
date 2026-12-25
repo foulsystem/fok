@@ -5,23 +5,27 @@ mount options and services of every node. Values
 taken one by one from the Kernel Self Protection Project (KSPP),
 `kernel-hardening-checker`, the DISA Anduril NixOS STIG, nix-mineral, the
 NixOS wiki, Cilium's requirements and our Fedora CoreOS node image, each
-with its source in a comment in our modules; none of them imported as a
+with its source in the tables below; none of them imported as a
 module (D24, [RESEARCH](RESEARCH.md#hardening-sources)). How the kernel is
 built and its modules signed: [BUILD](BUILD.md#kernel). The other
 controls (Secure Boot, disk encryption, AppArmor, CIS, audit):
 [SECURITY](SECURITY.md).
 
 Values known to break a node are listed with the reason they are not
-used (risk R15). When adding a value, name its source in the table and
-in the module's comment.
+used (risk R15). When adding a value, name its source in the table.
+
+Built so far (M1): the kernel options, the command line but for the rows
+of M2, M3 and M6, and the sysctls kubelet requires. The mounts, services,
+sysctls and checks below come with M2, IPE with M3.
 
 ## Kernel options
 
 Set through `structuredExtraConfig` on nixpkgs' kernel. Besides these,
-what a node never needs is not built: sound, wireless, most graphics,
-Thunderbolt, FireWire, Bluetooth, most file systems, among them those
-CIS lists (cramfs, freevxfs, hfs, hfsplus, jffs2, udf, usb-storage),
-and SCTP, RDS, TIPC ([SECURITY](SECURITY.md#cis-level-2)).
+what a node never needs is not built (`removed` in `modules/kernel.nix`):
+sound, media, infrared, wireless, most graphics, accelerators, joysticks,
+Thunderbolt, FireWire, Bluetooth, the F2FS, JFS, NTFS3, OCFS2 and UBIFS
+file systems, those CIS lists (cramfs, freevxfs, hfs, hfsplus, jffs2,
+udf, usb-storage), and SCTP, RDS, TIPC ([SECURITY](SECURITY.md#cis-level-2)).
 
 | Option | Value | Why |
 |---|---|---|
@@ -59,9 +63,10 @@ or iPXE passes another one: [ARCHITECTURE](ARCHITECTURE.md#boot).
 | `lsm=` with AppArmor and IPE | D5, D40 | Written by NixOS from `security.lsm`, which `security.apparmor` fills; the exact list asserted on the built system. Lockdown is an early security module, active whatever this list |
 | `usrhash=<root hash>`, `systemd.verity_usr_data=`, `systemd.verity_usr_hash=`, `systemd.verity_usr_options=panic-on-corruption` | D26, D36 | nixpkgs adds the hash when it builds the unified kernel image from the store image ([SECURITY](SECURITY.md#store-integrity)); the device paths on bare metal only |
 | `proc_mem.force_override=ptrace` | KSPP asks `never` | `ptrace` keeps debuggers working in debug containers |
-| `systemd.tpm2_measured_os=1`, `boot.panic_on_fail` | [SECURITY](SECURITY.md#disk-encryption) | Bare metal |
-| `panic=10` | D36 | A panic in the initrd, before sysctls apply, reboots too. Same value as kubelet's `kernel.panic` |
-| `efi=disable_early_pci_dma iommu=force iommu.strict=1 iommu.passthrough=0 intel_iommu=on amd_iommu=force_isolation` | DMA from a device only where the IOMMU allows it, from the first instruction | Bare metal only (OVHcloud's virtual machines have no virtual IOMMU). Strict mode slows fast network cards: measured on a 25 Gb/s card in M6 before adopting |
+| `boot.panic_on_fail` | D36 | A failure in the initrd panics, so `panic=10` reboots the machine |
+| `systemd.tpm2_measured_os=1` | [SECURITY](SECURITY.md#disk-encryption) | Bare metal, M3 |
+| `panic=10` | D36 | Applies in the initrd too, before sysctls do. Same value as kubelet's `kernel.panic` |
+| `efi=disable_early_pci_dma iommu=force iommu.strict=1 iommu.passthrough=0 intel_iommu=on amd_iommu=force_isolation` | DMA from a device only where the IOMMU allows it, from the first instruction | Bare metal only (OVHcloud's virtual machines have no virtual IOMMU). Strict mode slows fast network cards: measured on a 25 Gb/s card before adopting (to verify, M6) |
 | `mitigations=auto` (default), SMT on | | `nosmt` halves the threads; revisit for untrusted multi-tenant workloads |
 
 ## sysctls
@@ -194,7 +199,7 @@ flavour declare the paths that run programs
 | `/`, `/var`, `/home` | `nosuid,nodev,noexec` | Writable volumes ([ARCHITECTURE](ARCHITECTURE.md#disk-layout)); the store is mounted on its own, from the verified image |
 | `/run`, `/dev` | `nosuid,noexec` (and `nodev` on `/run`) | systemd mounts them before reading `/etc/fstab`, then remounts them with its options |
 | `/var/lib/containerd` | exec, `suid` | Container images run programs, some set-user-ID |
-| `/var/lib/cloud/instance/scripts` | exec | cloud-init runs only executable files from here, Cluster API's `kubeadm` commands among them (to verify, M2) |
+| `/var/lib/cloud/instances` | exec | cloud-init runs only executable files, from `scripts` below it, Cluster API's `kubeadm` commands among them (to verify, M2). Not `/var/lib/cloud/instance/scripts`: `instance` is a link cloud-init makes on first boot, and a mount below it would put a directory in its place |
 | `/var/lib/kubelet` | exec, `dev` | Volumes of pods, `emptyDir` included, are bind mounts of this directory: a `noexec` here applies inside containers too. Block volumes need `dev` |
 | `/opt/cni/bin` | exec | Cilium installs its plugin there ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)) |
 | `/run/wrappers` | exec, `suid` | NixOS's `sudo` and other set-user-ID wrappers (D28); NixOS mounts it as its own tmpfs |
