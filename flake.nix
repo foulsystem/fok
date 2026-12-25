@@ -22,8 +22,10 @@
         import ./tests/nixpkgs.nix { inherit pkgs; }
         // import ./tests/closure.nix { inherit pkgs; }
         // {
+          bootstrap-data = pkgs.callPackage ./tests/bootstrap-data { };
           cluster = pkgs.testers.runNixOSTest ./tests/cluster.nix;
           disk-image = pkgs.testers.runNixOSTest ./tests/disk-image.nix;
+          format = pkgs.callPackage ./tests/format.nix { };
           kernel = pkgs.testers.runNixOSTest ./tests/kernel.nix;
           node = pkgs.testers.runNixOSTest ./tests/node.nix;
           scripts = pkgs.callPackage ./tests/scripts.nix { };

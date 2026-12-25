@@ -112,7 +112,7 @@ stable releases, which reach us with the weekly `flake.lock` update.
 
 ## Two architectures
 
-amd64 on `ubuntu-24.04`, arm64 on `ubuntu-24.04-arm`, GitHub's hosted
+amd64 on `ubuntu-26.04`, arm64 on `ubuntu-26.04-arm`, GitHub's hosted
 runners, free for public repositories. Not QEMU emulation.
 
 - **amd64** is released: built, tested and published by CI (D14).
@@ -166,6 +166,12 @@ Public repositories, our CI only (D21).
 - Pull requests, including from forks, build and test only; forks get no
   secrets anyway. Jobs that check out pull request code run on
   `pull_request`, never `pull_request_target`.
+- `ci.yml` runs the flake's checks in four steps: `fast` (format, scripts,
+  and the list of jobs), one `build` job per slow package, one `test` job
+  per test, and `required`, the one status that says all of them passed.
+  `scripts/ci.nu` makes the list from the flake: a new check gets a `test`
+  job of its own without a change to the workflow.
+- Tests boot virtual machines, not containers (D45).
 - Workflow linting, commit and branch names, secret scanning, dependency
   review and the checks of `renovate.json5` and `security-insights.yml`
   are `foulsystem/.github`'s shared workflows, called at `@main` so that a
@@ -176,7 +182,7 @@ Public repositories, our CI only (D21).
   to the build sandbox.
 - NixOS tests need KVM. GitHub's hosted amd64 runners provide `/dev/kvm`;
   the arm64 ones do not (`kvm: HYP mode not available`, 2026-12-25), so
-  the arm64 job builds the system and the kernel and boots nothing.
+  the arm64 jobs build the system and the kernel and boot nothing.
 - Each `flake.lock` update also runs the nixpkgs tests of the pieces we
   depend on, which NixOS's channel does not wait for (R24).
 - Runner limits: 4 processors, 16 GB of memory, about 14 GB of free disk,
@@ -186,11 +192,19 @@ Public repositories, our CI only (D21).
   Kubernetes and its images included. The kernel builds in 1 hour. Every
   check takes 1 h 30 to 1 h 50 min from nothing, and
   18 minutes when the kernel is cached and the node system changed.
-- Between runs, GitHub's cache keeps the results of the checks and every
-  output of the kernel (`scripts/ci.nu`, under 1 GB compressed), so a run
-  builds only what changed. GitHub drops the oldest entries over the
-  limit. Pull requests read the entries of `main` and cannot write them.
-  The entries are not signed: the publishing job never restores them.
+- Between runs, GitHub's cache keeps two things, under a key that hashes
+  the derivations they come from:
+  - what is slow to build or comes from a registry, one entry per `build`
+    job: the kernel, and Kubernetes with its images (each about 500 MB
+    compressed on arm64). Saved as soon as it is built, so an entry is
+    complete or absent. The `test` jobs read it as a Nix binary cache.
+  - that a test passed: an empty entry per `test` job, which skips the test
+    until something it is built from changes.
+
+  GitHub drops the entries unused for longest over the limit. Pull requests
+  read the entries of `main` and cannot write them, so `main` builds again
+  what a pull request built. The entries are not signed: the publishing job
+  never restores them.
 - Renovate (`renovate.json5`, on the organization's preset) opens pull
   requests for `flake.lock`, weekly, and for pinned actions. disko stays at
   the tag written in `flake.nix`. From M5, Kubernetes patch versions too:

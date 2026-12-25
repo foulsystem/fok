@@ -5,6 +5,8 @@
 let
   inherit (pkgs) lib;
 
+  minor = "1.36";
+
   node =
     extra:
     (pkgs.nixos {
@@ -13,7 +15,7 @@ let
         ../modules/kubernetes.nix
         ../modules/disk-image.nix
       ];
-      fok.kubernetes.minor = "1.36";
+      fok.kubernetes = { inherit minor; };
       environment.systemPackages = extra;
     }).config;
 
@@ -24,16 +26,25 @@ let
       expectedBuilderLogEntries = [ "contains the following disallowed paths" ];
     };
 
-  inherit ((node [ ]).boot.kernelPackages) kernel;
+  # Refers to every output of the packages: a missing one means building the
+  # package again.
+  keep =
+    name: packages:
+    pkgs.writeText name (
+      lib.concatMapStrings (output: "${output}\n") (
+        lib.concatMap (package: map (output: package.${output}) package.outputs) packages
+      )
+    );
+
+  kubernetes = import ../kubernetes { inherit lib pkgs minor; };
 in
 {
   closure = (node [ ]).system.build.toplevel;
 
-  # Refers to every output of the kernel, so that CI keeps them all between
-  # runs (scripts/ci.nu): a missing one means building the kernel again.
-  kernel-outputs = pkgs.writeText "kernel-outputs" (
-    lib.concatMapStrings (output: "${kernel.${output}}\n") kernel.outputs
-  );
+  # What takes long to build, or comes from a registry: CI keeps it between
+  # runs (docs/BUILD.md#github-actions).
+  kernel-outputs = keep "kernel-outputs" [ (node [ ]).boot.kernelPackages.kernel ];
+  kubernetes-outputs = keep "kubernetes-outputs" ([ kubernetes.package ] ++ kubernetes.images);
 }
 // lib.mapAttrs' (name: package: lib.nameValuePair "closure-refuses-${name}" (refuses package)) {
   inherit (pkgs) gcc nix perl;

@@ -7,7 +7,7 @@ let
   fromImage = import ./from-image.nix;
 
   minor = "1.36";
-  release = lib.importJSON ../kubernetes/${minor}.json;
+  inherit (import ../kubernetes { inherit lib pkgs minor; }) release;
   cilium = lib.findFirst (image: image.name == "quay.io/cilium/cilium") null release.images;
 
   addresses = {
@@ -15,11 +15,13 @@ let
     worker = "192.168.1.2";
   };
 
-  userData = pkgs.callPackage ./bootstrap-data {
-    inherit (release) version;
-    controlPlane = addresses.control;
-    inherit (addresses) worker;
-  };
+  # User data of each node, in the files `control` and `worker`.
+  userData =
+    pkgs.runCommand "user-data" { nativeBuildInputs = [ (pkgs.callPackage ./bootstrap-data { }) ]; }
+      ''
+        mkdir $out
+        bootstrap-data $out ${release.version} ${addresses.control} ${addresses.worker}
+      '';
 
   chart = pkgs.fetchurl {
     url = "https://helm.cilium.io/cilium-${lib.removePrefix "v" cilium.tag}.tgz";
