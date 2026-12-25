@@ -73,6 +73,11 @@ let
       ../modules/kubernetes.nix
     ];
     fok.kubernetes = { inherit minor; };
+    # The nodes see their own store only, not the host's.
+    system.extraDependencies = [
+      manifest
+      pkgs.curl
+    ];
     networking.interfaces.eth1.ipv4.addresses = lib.mkForce [
       {
         address = addresses.${name};
