@@ -15,8 +15,9 @@
       };
     };
 
-  # Python statement that creates the disk of a node, before its first start.
+  # Python statement that creates the disk of a node, before its first start,
+  # of the smallest size supported (docs/ARCHITECTURE.md#disk-layout).
   createDisk =
     name: node:
-    ''subprocess.run(["${node.virtualisation.qemu.package}/bin/qemu-img", "create", "-f", "qcow2", "-F", "raw", "-b", "${node.system.build.image}/${node.image.filePath}", str(${name}.state_dir / "disk.qcow2"), "40G"], check=True)'';
+    ''subprocess.run(["${node.virtualisation.qemu.package}/bin/qemu-img", "create", "-f", "qcow2", "-F", "raw", "-b", "${node.system.build.image}/${node.image.filePath}", str(${name}.state_dir / "disk.qcow2"), "32G"], check=True)'';
 }
