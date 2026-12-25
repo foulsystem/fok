@@ -9,9 +9,10 @@ on:
 permissions:
   contents: read
 
+# On main, a new push waits: cancelling would lose the kernel being built.
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   amd64:
