@@ -42,7 +42,8 @@ stable releases, which reach us with the weekly `flake.lock` update.
   `scripts/insert-sys-cert`, in space reserved for 12000 certificates
   (`pkgs/os-specific/linux/kernel/common-config.nix:860-861`). With the system's module tree and
   `module.sig_enforce=1`, the kernel loads only the modules of this exact
-  system, and there is no private key anywhere. What IPE adds (D40):
+  system, and no private key signs them. Our node certificate is embedded
+  the same way, for the IPE policy (D40):
   [HARDENING](HARDENING.md#module-loading-policy). This mechanism is new and
   not wired into NixOS's options: we wire it (to verify, M1; risk R13).
 - **Kernel updates and Cilium**: a new kernel has broken Cilium's eBPF
@@ -80,7 +81,7 @@ stable releases, which reach us with the weekly `flake.lock` update.
 | Store paths in our cache | our Nix signing key | publishing job |
 | Node unified kernel image, whose cmdline holds the store image's `usrhash=` | our node `db` key | publishing job, `systemd-sbsign` on the files Nix built ([ARCHITECTURE](ARCHITECTURE.md#boot)) |
 | The IPE policy inside the node's unified kernel image (D40) | our node `db` key | publishing job, before the image itself is signed ([HARDENING](HARDENING.md#module-loading-policy)) |
-| Installer unified kernel image, our iPXE build | our installer `db` key | publishing job, `systemd-sbsign` on the file Nix built |
+| Installer unified kernel image, our iPXE build | our installer `db` key, checked only by Secure Boot | publishing job, `systemd-sbsign` on the file Nix built |
 | Glance images, release manifests | cosign, keyless, GitHub's identity | publishing job |
 
 - Keys live in a protected GitHub environment, used only from the default
@@ -89,9 +90,11 @@ stable releases, which reach us with the weekly `flake.lock` update.
   exchange key (`KEK`) stay offline: they are needed only to enroll or
   change a `db` key. The authenticated variables the installer enrolls
   are prepared offline once, not per release.
-- Two `db` keys, so the installer and the node leave different
-  certificates in PCR 7, and the installer cannot open a node's disk (D8,
-  [SECURITY](SECURITY.md#disk-encryption)).
+- Two `db` keys, so that where Secure Boot is on, the installer and the
+  node leave different certificates in PCR 7, and the installer cannot
+  open a node's disk (D8, [SECURITY](SECURITY.md#disk-encryption)). The
+  names stay where it is off: the installer checks the node image against
+  the node certificate everywhere.
 - Signing adds signatures and no code: the kernel, initrd and cmdline
   are Nix build outputs, except the IPE policy's signature, written
   into its reserved space in the initrd (D40). The signed files are

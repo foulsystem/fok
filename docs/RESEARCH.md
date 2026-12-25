@@ -231,10 +231,11 @@ API, Apache-2.0.
 - **Tests**: boot tests in Go under QEMU with OVMF, Secure Boot and a
   software TPM (`pkg/lab`).
 - **Ideas in our design**: the unified kernel image route (D7), the IPE
-  module policy (D40), the `noexec` mounts (D41), the unit check (D42).
+  module policy (D40, with our certificate in the kernel rather than in
+  `db`), the `noexec` mounts (D41), the unit check (D42).
   Ideas and settings, not code: its project is too young to depend on.
 - **Not taken**: A/B slots (we replace machines, D12), no shell (D28),
-  PCR 7 only (we add PCR 15, D8), immutable `/etc` (cloud-init needs
+  PCR 7 only (we use PCRs 4, 9 and 15, D8), immutable `/etc` (cloud-init needs
   ours writable, D35), its own bootstrap (we use Cluster API).
 
 ## NVIDIA
@@ -284,6 +285,38 @@ Two machines checked, read only:
   virtual machines: on i440FX, OVMF has no System Management Mode, so root
   in the guest can rewrite the variable store and replace our keys.
 
+## OVHcloud dedicated servers
+
+From their documentation, `ovh/docs` `989d55b1b8` (2026-09-01),
+`pages/bare_metal_cloud/dedicated_servers/`, and their API's schema
+(`eu.api.ovh.com/v1/dedicated/server.json`), read 2026-12-25. No server
+looked at yet (M0).
+
+- **Secure Boot**: not mentioned in the English and French guides. The
+  API's only BIOS setting is SGX
+  (`/dedicated/server/{serviceName}/biosSettings/sgx`). Whether the
+  firmware setup offers it from the console: to verify, M0.
+- **TPM**: not mentioned for dedicated servers (to verify, M0).
+- **Every boot goes through their network** (`boot-process/guide.en-gb.md`):
+  PXE, their iPXE, then a script chosen by the boot mode. To boot the
+  disk, iPXE applies a CPU microcode update, then runs `sanboot` on
+  `efiBootloaderPath`, and falls back to rEFInd. They ask not to change
+  the boot order nor use `efibootmgr`.
+- **Custom script**: `bootScript` in `PUT /dedicated/server/{serviceName}`
+  (`ipxe-scripts/guide.en-gb.md`); it skips the microcode update, which
+  our initrd does anyway. `bootId` 1 goes back to the disk.
+- **Link aggregation with private interfaces only**: their DHCP and boot
+  service are out of reach, so one must run one's own
+  (`pxe-with-full-private-dedicated/guide.en-gb.md`). In February 2026
+  they were working on network boot over private networks.
+- **iPXE and unified kernel images** (`ipxe/ipxe` `8a310fe6`): `sanboot`
+  passes no cmdline to the program it starts
+  (`src/interface/efi/efi_block.c:854-870`), so our built-in one is used.
+  `chain` and `boot` always pass one, the file's name at least
+  (`src/image/efi_image.c:160-170,390`), which systemd's stub takes in
+  place of the built-in one without Secure Boot (v262.2
+  `src/boot/stub.c:1155-1172`). Which iPXE OVHcloud runs: to verify, M0.
+
 ## Installation options
 
 For bare metal with RAID10 on every server (D9, D10):
@@ -308,7 +341,7 @@ imported as code; values are copied with a comment naming the source.
 
 | Source | What it is | Verdict |
 |---|---|---|
-| Kernel Self Protection Project (KSPP) recommended settings | The kernel community's list of options, cmdline and sysctls | Main reference. Deviations where it breaks a node: `ptrace_scope` 2 not 3, `proc_mem.force_override=ptrace`, `oops_limit` 100 not 1, user namespaces kept |
+| Kernel Self Protection Project (KSPP) recommended settings | The kernel community's list of options, cmdline and sysctls | Main reference. Deviations where it breaks a node: `ptrace_scope` 2 not 3, `proc_mem.force_override=ptrace`, `warn_limit` 100 not 1, user namespaces kept |
 | `a13xp0p0v/kernel-hardening-checker` (in nixpkgs) | Checks a configuration, cmdline and sysctls against KSPP, CLIP OS, grsecurity and others | Our CI check, with a waivers file ([HARDENING](HARDENING.md#checks)). It has no `rp_filter` checks |
 | DISA Anduril NixOS STIG V1R3 (benchmark date 30 September 2026, 103 rules: 11 category I, 91 category II, 1 category III) | The only published benchmark written for NixOS | Second reference (D6). Cannot hold on a node: FIPS mode (V-268168, category I), immutable users (V-268138), USBGuard, AIDE, cron, journal upload, DoD certificates, counter-mode ciphers only |
 | `nealfennimore/nixos-stig-anduril` `01b8a35` | Community NixOS modules for that STIG: 83 of 103 rules, no switch per rule, one author | Read, not imported: no license, follows nixos-unstable |
@@ -339,10 +372,12 @@ Our answer, PCR 15: [SECURITY](SECURITY.md#disk-encryption).
   lanzaboote `docs/how-to-guides/enable-measured-boot.md`);
   the second measures a separator into PCRs 0 to 7, 9 and 12 to 14, which
   changes PCR 7's value.
-- Predicting PCR 7 for the node from the installer (to seal at install
-  time rather than on first boot) is possible by replaying the event log
-  with the node certificate, but breaks on option ROMs, firmware updates
-  and byte differences in the signature lists. Not done: first boot
+- PCRs 12 and 13 (systemd's stub: cmdline, credentials, extensions) were
+  not chosen: PCR 9 covers the same, and an initrd added by iPXE besides.
+- Predicting the PCRs of the node from the installer (to seal at install
+  time rather than on first boot) is possible by replaying the event log,
+  but breaks on option ROMs, firmware updates, another iPXE and byte
+  differences in the signature lists. Not done: first boot
   enrollment instead ([ARCHITECTURE](ARCHITECTURE.md#installation)).
 
 ## Deployment tools

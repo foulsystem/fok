@@ -5,21 +5,23 @@
 | Threat | Protection |
 |---|---|
 | A disk that leaves the machine (returned to the vendor, decommissioned) | LUKS2, key sealed in the machine's TPM (bare metal) |
-| Anyone who boots the machine into another system (console, OVHcloud API, rescue mode, a Microsoft-signed system) | Secure Boot with our keys; the TPM releases the disk key only when PCR 7 shows our node certificate (D8) |
+| Anyone who boots the machine into another system (console, OVHcloud API, rescue mode, a Microsoft-signed system) | The TPM releases the disk key only when PCRs 4 and 9 show the programs, initrd and cmdline of this machine's first boot (D8). Secure Boot, where it is on, stops the other system from starting |
+| The provider's network, API or iPXE serving another program to a machine without Secure Boot | An installed disk stays closed (PCR 4). An install is not protected (R27) |
+| An iPXE script adding an initrd or a cmdline to our signed image | PCR 9, which the kernel extends with the initrd and cmdline it really gets ([below](#disk-encryption)) |
 | A disk whose LUKS header is replaced by an attacker's, with the same identifiers, so that our signed initrd boots the attacker's root, which then asks the TPM for the real key | The key is also bound to PCR 15 being zero; the initrd measures every opened volume into PCR 15 and stops if it did not ([below](#disk-encryption)) |
-| Our own installer booted on an installed machine | Signed with a different `db` key than nodes, so PCR 7 differs and the TPM refuses (D8; to verify, M3). It can still wipe the machine |
+| Our own installer booted on an installed machine | A different program, so PCR 4 differs and the TPM refuses; with Secure Boot, a different `db` key, so PCR 7 differs (D8; to verify, M3). It can still wipe the machine |
 | A compromised container | AppArmor, seccomp by default, CIS Level 2 controls, kernel hardening ([HARDENING](HARDENING.md)), read-only `/nix/store`, signed modules only |
 | Root on a running node loading code into the kernel | Module signature enforcement, lockdown `integrity`, an IPE policy that loads only this release's modules (D40, R26) |
-| Root on a running node, or anyone with the disk, changing the system's files | The store, and the base of `/etc` with D35, is a read-only image checked block by block against a hash in the signed unified kernel image (dm-verity, [below](#store-integrity)). Not covered: `/etc`'s upper layer, `/var` (R10) |
+| Root on a running node, or anyone with the disk, changing the system's files | The store, and the base of `/etc` with D35, is a read-only image checked block by block against a hash in the unified kernel image (dm-verity, [below](#store-integrity)). Root can replace that image on the ESP: Secure Boot then refuses to start it, and without Secure Boot the disk stays closed (PCR 4, bare metal). Not covered: `/etc`'s upper layer, `/var` (R10) |
 | Someone with root on a node erasing the logs of what they did | Logs shipped off the node by the cluster's Vector DaemonSet ([ARCHITECTURE](ARCHITECTURE.md#observability)), with the gaps of R19; audit rules locked (`-e 2`); sessions recorded by `pam_tty_audit` |
 | Someone on the network between nodes reading or changing pod traffic | Cilium's WireGuard encryption between nodes ([ARCHITECTURE](ARCHITECTURE.md#network)) |
 | A forged time server moving the clock (certificates, etcd leases, audit timestamps) | chrony with Network Time Security (NTS), which authenticates the servers ([ARCHITECTURE](ARCHITECTURE.md#time)) |
 | A tampered package or source | In CI, Nix checks every source hash and every store path signature ([BUILD](BUILD.md#binary-caches-and-trust)); on nodes, dm-verity checks the store against the signed unified kernel image (D26) |
 | Root on a node reading that node's disk key or bootstrap data | Not protected: root is trusted with the node's own secrets. The TPM refuses once the node runs (PCR 15), but root reads the opened volume, and the key through kprobes or BPF reads of kernel memory, which lockdown `integrity` allows |
-| An older release, signed with our node key, booted on purpose | Not protected by PCR 7: it boots and opens the disk. Rotating the `db` key, or adding old images to `dbx`, is the remedy (R4) |
+| An older release, signed with our node key, booted on purpose | PCR 9 differs, so the disk stays closed |
 | The window between install and the node's first boot | Not protected: the TPM slot is bound to no PCR for one reboot ([ARCHITECTURE](ARCHITECTURE.md#installation)) |
-| A `db` private key stolen from CI | Not protected: it signs a system that boots and opens the disks signed for. Custody in D39, recovery in R23 |
-| A vulnerable Microsoft-signed boot loader | Partly: it boots, but cannot open the disk (PCR 7). Microsoft's `dbx` updates do not reach machines under our `PK` until we ship them (R4, M8) |
+| A node private key stolen from CI | Not protected: the installer and Secure Boot accept what it signs. Installed disks stay closed to it by PCR 4, not where Secure Boot is on: a program with our signature has the right PCR 7 and can extend PCR 9 with the expected values. Custody in D39, recovery in R23 |
+| A vulnerable Microsoft-signed boot loader, where Secure Boot is on | Partly: it boots, but cannot open the disk (PCR 7). Microsoft's `dbx` updates do not reach machines under our `PK` until we ship them (R4, M8) |
 
 Virtual machines on OVHcloud Public Cloud have no Secure Boot keys of
 ours, no TPM and no disk encryption: dm-verity protects their store at
@@ -28,8 +30,13 @@ properties: to verify, M4).
 
 ## Secure Boot
 
-The firmware starts a unified kernel image signed in CI, with no boot
-loader (D7, [ARCHITECTURE](ARCHITECTURE.md#boot)).
+Used only on machines whose firmware takes our keys (D7). OVHcloud neither
+documents nor exposes it on dedicated servers
+([RESEARCH](RESEARCH.md#ovhcloud-dedicated-servers); each range to verify,
+M0), so nothing in the design depends on it. The rest of this section
+applies where it is on. The firmware then starts only a unified kernel
+image signed in CI, with no boot loader
+([ARCHITECTURE](ARCHITECTURE.md#boot)).
 
 | Key | Holds |
 |---|---|
@@ -46,16 +53,19 @@ Custody: D39, [BUILD](BUILD.md#signing).
   records which certificate allowed the boot), but it can wipe it.
   Microsoft's 2011 certificates expired in 2026 and newer option ROMs are
   signed by its 2023 CAs. We prepare the `db` update ourselves, so we
-  choose which ones; the ones OVHcloud's option ROMs need: to verify per
-  server range, M0.
+  choose which ones; the ones option ROMs need: to verify per server range
+  with Secure Boot, M0.
 - **`dbx`**: nothing on a node applies revocation updates. The installer
   does: Microsoft's as published (its `KEK` stays enrolled), others
   signed with our `KEK` (M8, R4).
 - Enrolled by the installer on the first install, while the firmware is
   in Setup Mode. Whoever boots the machine first in Setup Mode owns it:
   servers are installed by our provider as soon as they are delivered.
-- Firmware setup is reachable from the OVHcloud console. Turning Secure
+- Firmware setup is reachable from the provider's console. Turning Secure
   Boot off there changes PCR 7: the disk stays closed.
+- A provider's iPXE runs only if its hash is in `db`, and its scripts are
+  not signed: they can still add an initrd to our image, hence PCR 9 in
+  the disk policy.
 - No boot loader, so no menu and no cmdline editor. The kernel, initrd
   and cmdline are inside the signed unified kernel image, and under
   Secure Boot systemd's stub ignores any cmdline a boot entry passes: it
@@ -71,17 +81,45 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
 - **Key**: random, created by the installer, never written in clear. The
   only key slot is the TPM's: no recovery passphrase. A machine that
   cannot open its disk is reinstalled (D12).
-- **Policy: PCR 7, and PCR 15 all zeros** (D8). Enrolled with
-  `systemd-cryptenroll --tpm2-pcrs=7+15:sha256=<64 zeros>` (literal PCR
-  values in nixpkgs' systemd 262.2: to verify, M3).
-- **PCR 7**: the Secure Boot state and the certificates that allowed
-  this boot. System and option ROM firmware updates change PCRs 0 to 3, and usually not PCR 7,
-  so they do not lock the disk; an update that changes `db`, `dbx` or how
-  the firmware measures does (to verify per OVHcloud range, M6). Not
-  bound: PCR 4 (the unified kernel image) and PCR 11 (the
-  image's sections, measured by systemd's stub). Binding them ties the
-  disk to one release, and a new release changes them; not needed with
-  one system per machine, since PCR 7 already names our key.
+- **Policy** (D8), sealed on the first boot from disk to the values of
+  that boot, except PCR 15, a literal zero (literal PCR values in
+  nixpkgs' systemd 262.2: to verify, M3):
+
+  | Machine | PCRs | `systemd-cryptenroll --tpm2-pcrs=` |
+  |---|---|---|
+  | Without Secure Boot | 4, 9, 15 | `4+9+15:sha256=<64 zeros>` |
+  | With Secure Boot and our keys | 7, 9, 15 | `7+9+15:sha256=<64 zeros>` |
+
+  They tie the disk to one release, which costs nothing: a machine never
+  gets another one (D12).
+- **PCR 4**: every program the firmware starts, iPXE and our unified
+  kernel image included (edk2 `ad79787a`
+  `SecurityPkg/Library/DxeTpm2MeasureBootLib/DxeTpm2MeasureBootLib.c:474-478`;
+  iPXE starts programs through the firmware's `LoadImage`, `8a310fe6`
+  `src/interface/efi/efi_block.c:854`). Another system, the rescue mode or
+  the installer gives another value. So does a new version of the
+  provider's iPXE: installed disks then stay closed at the next boot, and
+  the machines are reinstalled (R28). Whether it is stable on OVHcloud:
+  to verify, M0. If it is not: a TPM key bound to no PCR, which protects
+  only a disk that leaves its machine.
+- **PCR 9**: the whole initrd and the cmdline, measured by the kernel's
+  EFI stub as it receives them (Linux v6.18
+  `drivers/firmware/efi/libstub/efi-stub-helper.c:218-228,340-342,635-638`).
+  Without it an iPXE script defeats the policy: iPXE offers an initrd
+  loaded by its script to the program it starts
+  (`src/interface/efi/efi_file.c:1175-1184`), systemd's stub adds it to
+  ours, trusting that whoever registered it measured it (systemd v262.2
+  `src/boot/stub.c:511-524`), and iPXE measures nothing. PCRs 4 and 7 do
+  not change. The stub also adds a secret of its own to the initrd,
+  derived from an EFI variable and a file on the ESP
+  (`src/boot/boot-secret.c`), stable across boots if every ESP holds the
+  same file (to verify, M3).
+- **PCR 7**, with Secure Boot: its state and the certificates that
+  allowed this boot. System and option ROM firmware updates change PCRs 0
+  to 3, and usually not PCR 7, so they do not lock the disk; an update
+  that changes `db`, `dbx` or how the firmware measures does (to verify
+  per provider, M6). PCR 4 is then left out, so that a new iPXE does not
+  lock the disk.
 - **PCR 15, against the filesystem confusion attack**
   ([oddlama, January 2025](https://oddlama.org/blog/bypassing-disk-encryption-with-tpm2-unlock/)).
   The initrd and cmdline are readable on the ESP, so an attacker learns
@@ -90,7 +128,8 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   our signed initrd asks for that passphrase and boots their root. With
   PCR 7 alone nothing changed, so their root asks the TPM for the real
   key and gets it; then they restore the header. The PCRs chosen do not
-  matter, only checking the volume does. Our counter:
+  matter, only checking the volume does; a boot with their header leaves
+  PCRs 4 and 9 as they were. Our counter:
   - systemd measures the key of each volume it opens into PCR 15
     (`tpm2-measure-pcr=yes` in crypttab, through
     `boot.initrd.luks.devices.<name>.crypttabExtraOpts`; systemd 253 and
@@ -107,7 +146,7 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
     ([RESEARCH](RESEARCH.md#disk-encryption-attack)).
   - nixpkgs has no option for the PCR 15 check: our module, sent upstream
     (R16).
-- **Two `db` keys**: what separates the node from the installer in PCR 7.
+- **Two `db` keys**, with Secure Boot: what separates the node from the installer in PCR 7.
   Reading edk2 (`DxeImageVerificationLib`): PCR 7 gets one authority event
   per `db` certificate that verified an image. The unified kernel image, signed
   with the node key, leaves the node certificate; the kernel inside, started by systemd's stub without the firmware's loader
@@ -123,10 +162,11 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   `*.cred`, `*.raw` and `*.confext.raw` files from the image's
   `.extra.d` directory, and from `\loader\credentials\` and
   `\loader\extensions\`, to the initrd without a signature check,
-  measured only into PCRs 12 and 13 (systemd v262.2
-  `src/boot/stub.c:805-877`). Add-ons (`*.addon.efi`, extra cmdline) are
-  loaded through the firmware, so they need a `db` signature
-  (`stub.c:526-584`). We ship none;
+  measured into PCRs 12 and 13 (systemd v262.2
+  `src/boot/stub.c:805-877`), and into PCR 9 with the rest of the initrd,
+  so adding one closes the disk. Add-ons (`*.addon.efi`, extra cmdline) are
+  loaded through the firmware, so they need a `db` signature where Secure
+  Boot is on (`stub.c:526-584`). We ship none;
   systemd accepts such credentials only when encrypted for the machine
   (to verify, M3); whether the NixOS initrd merges such system
   extensions: to verify, M3, and to refuse if it does.
@@ -143,9 +183,10 @@ encryption, so this is not a benchmark exception.
 
 D26. Each release's `/nix/store` is one read-only EROFS image, with a
 dm-verity hash tree next to it. The root hash of that tree is on the
-kernel cmdline in the signed unified kernel image (`usrhash=`), so
-Secure Boot covers every file of the system, not only the kernel and
-initrd:
+kernel cmdline in the signed unified kernel image (`usrhash=`), so what
+checks that image covers every file of the system, not only the kernel
+and initrd: Secure Boot where it is on, else PCR 4 on bare metal, and
+nothing in virtual machines (R17):
 
 - **The route nixpkgs' `image.repart.verityStore` takes**
   (`nixos/modules/image/repart-verity-store.nix:85-120,147-177` on
@@ -179,37 +220,40 @@ initrd:
 D11. The chain on bare metal:
 
 ```
- firmware PXE -> iPXE -> our installer (signed) -> store image
+ firmware PXE -> iPXE -> our installer -> store image
    (checked against the hash in the signed unified kernel image)
-   -> reboot from disk: unified kernel image (signed)
+   -> reboot: iPXE -> unified kernel image on the disk
    -> /nix/store (dm-verity)
 ```
 
-1. **Firmware to iPXE**: under Secure Boot, the firmware runs only an iPXE
-   signed by a `db` key or listed by hash in `db`. OVHcloud's network boot
-   hands the server OVHcloud's iPXE; whether it is signed, and by whom, is
-   to verify, M0 (R4). Options: our own iPXE build signed with our installer
-   key, if OVHcloud lets us chain to it; or OVHcloud's iPXE's hash added to
-   `db`.
+1. **Firmware to iPXE**: without Secure Boot, nothing checks it: we trust
+   the provider's network, or our own boot service
+   ([ARCHITECTURE](ARCHITECTURE.md#network-boot)). With Secure Boot, the
+   firmware runs only an iPXE signed by a `db` key or listed by hash in
+   `db`: ours signed with our installer key, or the provider's by hash.
 2. **iPXE to installer**: one unified kernel image with the installer's
-   whole root inside, signed with our installer key. The firmware's Secure
-   Boot check covers it; no second check needed in iPXE.
+   whole root inside, signed with our installer key. Only Secure Boot
+   checks that signature; without it, whoever controls step 1 or the
+   script controls the install (R27).
 3. **Installer to system**: the store image is downloaded and checked
    with `veritysetup verify` against `usrhash=` in the release's signed
    unified kernel image ([Store integrity](#store-integrity)). That file
-   is fetched with the store image; its signature is checked by the firmware at the next boot,
-   and by the installer before writing (`sbverify` against our node
-   certificate), so a wrong release fails before the reboot.
+   is fetched with the store image; the installer checks its signature
+   before writing (`sbverify` against our node certificate), so a wrong
+   release fails before the reboot. Without Secure Boot, this is the only
+   check of that signature.
 4. **Bootstrap data**: HTTPS to our provider, its certificate pinned in
    the installer, and a one-time token in the server's iPXE script, valid
    for one install window. The address alone is not enough.
-5. **OVHcloud API credentials** can reinstall or wipe any server, but not
-   read a disk: the installer they boot cannot open it. They live only in
+5. **OVHcloud API credentials** can reinstall or wipe any server, and set
+   its iPXE script, but not read an installed disk: what they boot changes
+   PCR 4 or 9. They live only in
    our provider, scoped to the servers and calls it needs, rotated, their
    use logged.
 
-The first install happens before our keys are enrolled: steps 1 and 2 are
-then unchecked. Steps 3 and 4 still hold.
+Steps 3 and 4 hold only if the installer that ran is ours. With Secure
+Boot, the first install happens before our keys are enrolled: its steps 1
+and 2 are unchecked too.
 
 Virtual machines: the image comes from Glance, uploaded by our pipeline
 after a signature check; no network boot.
@@ -320,7 +364,7 @@ How each area maps to NixOS:
 | Separate partitions and their mount options | LVM volumes and tmpfs ([ARCHITECTURE](ARCHITECTURE.md#disk-layout)); `/dev/shm` remounted `noexec` | Stricter: `/`, `/run`, `/dev`, `/var` and `/home` are `noexec` too, with listed exceptions (D41, [HARDENING](HARDENING.md#executable-mounts)) |
 | Package manager and its keys | Nodes and the installer have no Nix (D12, D26); the installer trusts only the hash in the release's signed unified kernel image | Adapted: the check is our build, not the node |
 | File integrity (AIDE) | dm-verity on `/nix/store` and the base of `/etc` ([above](#store-integrity)): every read checked against a hash in the signed unified kernel image | Adapted: stronger than AIDE's periodic scan. `/etc`'s upper layer and `/var` not covered (R10) |
-| Boot loader | No boot loader: the firmware starts the signed unified kernel image (D7) | Adapted: CIS asks for a GRUB password; there is no menu or editor to protect |
+| Boot loader | No boot loader: the firmware or the provider's iPXE starts the unified kernel image (D7) | Adapted: CIS asks for a GRUB password; there is no menu or editor to protect |
 | Core dumps, ASLR, ptrace, other sysctls | `systemd.coredump` `Storage=none`, `boot.kernel.sysctl` ([HARDENING](HARDENING.md#sysctls)) | |
 | `/proc` of other users | `hidepid=invisible` ([HARDENING](HARDENING.md#proc)) | Not in CIS; KSPP and STIG |
 | Mandatory access control | AppArmor (above) | |

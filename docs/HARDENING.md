@@ -44,8 +44,8 @@ every one of them stays.
 
 ## Command line
 
-In the signed unified kernel image (D7), so that nothing on the machine
-changes it:
+In the signed unified kernel image (D7). What happens when a boot entry
+or iPXE passes another one: [ARCHITECTURE](ARCHITECTURE.md#boot).
 
 | Argument | Why | Note |
 |---|---|---|
@@ -145,29 +145,36 @@ The policy, as chalkos writes it
 (`chalkos-dev/chalkos` `modules/node/base/module-policy.nix:32-38`):
 
 ```
-policy_name=fok policy_version=<release>
+policy_name=fok policy_version=<year>.<month and day>.<release of the day>
 DEFAULT action=ALLOW
 DEFAULT op=KMODULE action=DENY
 op=KMODULE boot_verified=TRUE action=ALLOW
 op=KMODULE dmverity_roothash=sha256:<usrhash> action=ALLOW
 ```
 
-- `boot_verified=TRUE` allows modules from the initrd, which Secure Boot
-  checked with the unified kernel image; the root hash allows the store
+- `policy_version` has three numbers of 16 bits (Linux v6.18
+  `security/ipe/policy_parser.c:93-105`), so the release's date is split:
+  `2026.1211.0` for `20261211`.
+- `boot_verified=TRUE` allows modules from the initrd, part of the unified
+  kernel image; the root hash allows the store
   image of this release only. A module signed by nixpkgs but taken from
   another release, or written to `/var`, is refused.
 - Only kernel modules: executables are not restricted, since containers
   run programs from container images, outside the store.
 - The root hash is known only once the store image is built, like
   `usrhash=`: the policy goes into the unified kernel image as an extra
-  initrd, then is signed in CI with the node `db` key (D40). chalkos
+  initrd, then is signed in CI with our node key (D40). chalkos
   reserves a fixed size for it in the archive, so that the signed policy
-  replaces the text in place. On virtual machines no firmware holds our
-  `db` key, so no keyring checks the policy: they boot without it, as
-  chalkos does without Secure Boot.
-- To verify, M2 for `lsm=`, M3 for the rest: IPE next to AppArmor in `lsm=`; which keyring checks the
-  policy's signature, and whether our `db` key, which the kernel loads
-  into its platform keyring, is accepted there;
+  replaces the text in place.
+- The kernel checks that signature against its built-in and secondary
+  keyrings, then the platform keyring, which holds the firmware's `db`
+  (v6.18 `security/ipe/policy.c:177-190`). chalkos relies on `db`, so it
+  loads no policy without Secure Boot. We embed our node certificate in
+  the kernel image, with the modules' own ([BUILD](BUILD.md#kernel)), so
+  the policy loads everywhere, virtual machines included (to verify, M3).
+  The price: the kernel would also accept a module signed with our node
+  key; the policy still refuses it by origin.
+- To verify, M2 for `lsm=`, M3 for the rest: IPE next to AppArmor in `lsm=`;
   who can switch IPE to permissive (`CAP_MAC_ADMIN`) under
   `lockdown=integrity`, and the audit record that shows it; modules
   loaded as files (`finit_module` with in-kernel decompression of
@@ -186,7 +193,7 @@ flavour declare the paths that run programs
 | `/`, `/var`, `/home` | `nosuid,nodev,noexec` | Writable volumes ([ARCHITECTURE](ARCHITECTURE.md#disk-layout)); the store is mounted on its own, from the verified image |
 | `/run`, `/dev` | `nosuid,noexec` (and `nodev` on `/run`) | systemd mounts them before reading `/etc/fstab`, then remounts them with its options |
 | `/var/lib/containerd` | exec, `suid` | Container images run programs, some set-user-ID |
-| `/var/lib/cloud/instance/scripts` | exec | cloud-init runs only executable files from here, Cluster API's `kubeadm` commands among them (to verify, M1) |
+| `/var/lib/cloud/instance/scripts` | exec | cloud-init runs only executable files from here, Cluster API's `kubeadm` commands among them (to verify, M2) |
 | `/var/lib/kubelet` | exec, `dev` | Volumes of pods, `emptyDir` included, are bind mounts of this directory: a `noexec` here applies inside containers too. Block volumes need `dev` |
 | `/opt/cni/bin` | exec | Cilium installs its plugin there ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)) |
 | `/run/wrappers` | exec, `suid` | NixOS's `sudo` and other set-user-ID wrappers (D28); NixOS mounts it as its own tmpfs |

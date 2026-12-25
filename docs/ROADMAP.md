@@ -12,27 +12,31 @@ reason. A milestone that builds a proposed decision gets it decided first
 Virtual machines come before bare metal (R7): they need no installer, no
 TPM and no provider of our own.
 
-## M0: Secure Boot on OVHcloud servers
+## M0: boot and TPM on OVHcloud servers
 
-Alongside M1, because a failure here changes the boot design (R4). On one
-server of each range we use, by hand through the OVHcloud API, with a
-stock NixOS unified kernel image signed with test keys.
+Alongside M1, because the disk key depends on it (R4, R28). On one server
+of each range we use, Scale first, over SSH and the OVHcloud API, with a
+stock NixOS unified kernel image.
 
-Done when:
+Done when, for each range:
 
 - the server boots our custom iPXE script, and the API points it back at
-  its disks;
-- test keys enroll from Setup Mode, and the signed image boots under
-  them, initrd included, from the removable path and from a boot entry;
-  OVHcloud's iPXE or our own boots under them;
-- R4 is updated with what each range accepts, and the fallback chosen if
-  one refuses.
+  its disks, where the unified kernel image boots from the removable path
+  with its own cmdline;
+- it is recorded whether the server has a TPM 2.0, and whether its
+  firmware setup offers Secure Boot with our own keys;
+- PCRs 4 and 9 are read on five boots from disk, one of them after a
+  power cycle and one at least a week later, with the version of
+  OVHcloud's iPXE each time;
+- D8 is confirmed for the range, or falls back to a TPM key bound to no
+  PCR, and R4 and R28 say so.
 
 ## M1: a node system in a virtual machine
 
 The flake: nixpkgs and disko pinned; `modules/node.nix` with
-the `perlless` profile (D35); `modules/kubernetes.nix` for one Kubernetes
-minor; our kernel with its options ([HARDENING](HARDENING.md#kernel-options))
+the `perlless` profile (D35); `modules/kubernetes.nix` for Kubernetes
+1.36, the newest minor a stable Cilium is tested with
+([ARCHITECTURE](ARCHITECTURE.md#weekly-release)); our kernel with its options ([HARDENING](HARDENING.md#kernel-options))
 and module signatures (D17).
 
 Done when, in a NixOS test in `checks`, in CI on amd64:
@@ -75,14 +79,15 @@ Done when:
 - `nix flake check` fails on a service that keeps every capability
   without a listed reason (D42).
 
-## M3: store integrity and Secure Boot, in a virtual machine
+## M3: store integrity and the disk key, in a virtual machine
 
 The store image and its hash tree (`image.repart`), the unified kernel
 image with `usrhash=` built by nixpkgs and signed with `systemd-sbsign`
 by the publishing job's code with test keys (D26, D7); the bare metal layout
 (RAID, LUKS, LVM) built by disko in a virtual machine.
 
-Done when, in boot tests under OVMF with Secure Boot and a software TPM:
+Done when, in boot tests under OVMF with a software TPM, without Secure
+Boot unless a line says so:
 
 - the node boots on the virtual machine layout and on the bare metal
   layout (R21);
@@ -90,15 +95,18 @@ Done when, in boot tests under OVMF with Secure Boot and a software TPM:
   log is in the next boot's journal (D36);
 - IPE, its policy signed inside the unified kernel image, refuses a module
   copied from outside the store image and allows every module the M1
-  cluster's nodes load (D40, R26);
-- an unsigned or changed unified kernel image does not boot, nor does a
-  cmdline passed by a firmware boot entry take effect;
+  cluster's nodes load (D40, R26), or D40 is dropped with its reason;
 - the firmware boots the image from the removable path with no boot
-  entry, and from the entry the installer writes;
-  `/sys/kernel/security/lockdown` reads `integrity`;
-- the disk opens under the node key, stays closed under the installer key
-  (D8), and a replaced LUKS header halts the boot (R16);
-- keys enroll from prepared `.auth` files in Setup Mode;
+  entry; `/sys/kernel/security/lockdown` reads `integrity`;
+- the disk opens on every reboot of the node, from either disk's ESP, and
+  stays closed (D8) under the installer, another release, a changed
+  unified kernel image, a cmdline from a boot entry, and an initrd or a
+  cmdline added by an iPXE script;
+- a replaced LUKS header halts the boot (R16);
+- with Secure Boot: keys enroll from prepared `.auth` files in Setup
+  Mode, an unsigned or changed image does not boot, a passed cmdline has
+  no effect, and the disk opens under the node key and stays closed under
+  the installer key and with an initrd added by iPXE;
 - the store image is identical across two builds on different runners.
 
 ## M4: OpenStack
@@ -141,14 +149,18 @@ Done when:
 
 ## M6: bare metal, one server
 
-The PXE installer: disko with RAID10 and LUKS, TPM enrollment with PCR
-7 and 15, Secure Boot keys enrolled in Setup Mode, the store image
-written and checked (D9, D10, D11). The network of Q11.
+The PXE installer: disko with RAID10 and LUKS, TPM enrollment (D8),
+Secure Boot keys where the firmware takes them, the store image written
+and checked (D9, D10, D11). The networks of Q11. The boot service for
+servers with private interfaces only (D44).
 
 Done when, on one OVHcloud server of each range we use, installed by
 hand through the API:
 
-- the node boots under our keys and opens its disk;
+- the node boots and opens its disk, after a reboot too, and the disk
+  stays closed in rescue mode;
+- it installs over a public interface, and over bonded private interfaces
+  with a VLAN and jumbo frames, through our boot service;
 - a replaced LUKS header halts the boot (R16);
 - a reinstall over an installed server works, and its time is recorded
   (R11);
@@ -156,8 +168,9 @@ hand through the API:
 
 ## M7: bare metal with Cluster API
 
-Our Cluster API infrastructure provider for OVHcloud dedicated servers:
-ordering, iPXE script, one-time token, bootstrap data over HTTPS.
+The Cluster API infrastructure provider for OVHcloud dedicated servers,
+in Go, in its own repository: ordering, iPXE script, one-time token,
+bootstrap data over HTTPS, machine networks, and the boot service (D44).
 
 Done when:
 
@@ -171,12 +184,13 @@ Done when:
 Done when:
 
 - SSH certificates or sshd off (D28);
-- `db` key rotation, `dbx` updates and installer revocation are written
-  and tested once in a virtual machine (R4, Q12);
+- node key rotation and installer revocation are written and tested once
+  in a virtual machine, with `db` and `dbx` updates if a platform uses
+  Secure Boot (R4, Q12);
 - signing keys in a hardware security module, or the reason not to, and
   the key loss procedure written (D39, R23);
 - etcd snapshots leave the node, and a restore is tested (R11);
-- Q1 (triage owner, support window) and Q2 (auditor) are answered.
+- Q1 (support window) and Q2 (auditor) are answered.
 
 ## Later
 
@@ -187,5 +201,6 @@ Done when:
   ([RESEARCH](RESEARCH.md#ephemeral-root)).
 - Remote attestation: the node proves its PCRs to our provider before it
   receives bootstrap data.
-- Clevis and Tang for machines without a TPM.
+- A second provider, bare metal or virtual, tested (D43, Q13).
+- Clevis and Tang for machines without a TPM (Q14).
 - arm64 releases (R12); the NVIDIA flavour (D18).

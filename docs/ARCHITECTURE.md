@@ -11,10 +11,13 @@
   usual `/usr`.
 - Machine replacement only (D12): what reaches a machine is a whole system,
   never an update.
-- Machines:
-  - Bare metal: OVHcloud dedicated servers, UEFI, TPM 2.0, driven through
-    the OVHcloud API by our own Cluster API infrastructure provider (not
-    written yet).
+- Any provider, bare metal or virtual, whose machines boot by UEFI (D43).
+  What is specific to one stays in its Cluster API provider, the
+  installer's input or one platform module. First targets:
+  - Bare metal: OVHcloud dedicated servers, Scale range first, TPM 2.0
+    (to verify, M0), software RAID only, driven through the OVHcloud API
+    by a Cluster API infrastructure provider in Go, in its own repository
+    (not written yet).
   - Virtual machines, first: OVHcloud Public Cloud, with the Cluster API
     OpenStack provider.
   - The management cluster runs Fedora CoreOS on OVHcloud Public Cloud; it
@@ -26,7 +29,7 @@ One flake, in this repository. Its outputs, per architecture:
 
 | Output | What it is |
 |---|---|
-| `nodeMetal-1_37`, `nodeMetal-1_36`, `nodeMetal-1_35` | bare metal node systems, one per Kubernetes minor |
+| `nodeMetal-1_38`, `nodeMetal-1_37`, `nodeMetal-1_36` | bare metal node systems, one per Kubernetes minor |
 | `nodeOpenstack-1_37`, ... | virtual machine node systems; their disk images |
 | `installer` | the PXE installer for bare metal |
 | `checks` | what `nix flake check` runs: NixOS virtual machine tests (boot, Cluster API, CIS controls), the service capability check (D42), the kernel options check, script lint and tests |
@@ -68,13 +71,16 @@ node: to verify, M1. If it fails, `/etc` stays NixOS's generated one
 
 ## Boot
 
-UEFI only, no boot loader (D7): the firmware starts one **unified kernel
-image**, a single EFI file holding systemd's stub, the kernel, the initrd
-and the cmdline. It is signed with our Secure Boot key, so the signature
-covers the kernel, the initrd and the cmdline at once.
+UEFI only, no boot loader (D7): the firmware, or the provider's network
+boot, starts one **unified kernel image**, a single EFI file holding
+systemd's stub, the kernel, the initrd and the cmdline. It is signed with
+our node key, so the signature covers the kernel, the initrd and the
+cmdline at once. The installer checks it, and so does the firmware where
+Secure Boot is on.
 
 ```
- firmware -> unified kernel image (signed) -> /nix/store (dm-verity)
+ firmware -> (provider's iPXE) -> unified kernel image (signed)
+   -> /nix/store (dm-verity)
 ```
 
 - **Built by nixpkgs**: `image.repart.verityStore` builds the store
@@ -97,25 +103,25 @@ covers the kernel, the initrd and the cmdline at once.
   the installer writes one per machine (to verify, M3).
 - Not the kernel's own EFI stub without the unified kernel image: its
   initrd and cmdline would come from outside the signed file.
-- The installer copies the image to every disk's ESP and adds a firmware
-  boot entry per disk with `efibootmgr`, which writes EFI variables from
-  Linux. The entry carries no cmdline. The removable path stays the
-  fallback when firmware drops entries, as some firmware does after an
-  update (both on OVHcloud firmware: to verify, M0, M6). Nodes never change their boot entries: a new release is a new
-  machine (D12).
-- **Secure Boot** on bare metal, with our own keys, enrolled by the
-  installer ([Installation](#installation)); which keys and why:
-  [SECURITY](SECURITY.md#secure-boot).
-- Virtual machines boot the same unified kernel image, unsigned, from the
-  disk image nixpkgs builds: their firmware has no Secure Boot of ours
-  ([RESEARCH](RESEARCH.md#ovhcloud-public-cloud-machines), R17). They
-  boot without the IPE policy (D40): no firmware holds our `db` key
-  ([HARDENING](HARDENING.md#module-loading-policy)).
+- The installer copies the image to every disk's ESP. Neither it nor a
+  node writes firmware boot entries: OVHcloud's network boot must stay
+  first in the boot order, and starts the file named by the server's
+  `efiBootloaderPath` ([RESEARCH](RESEARCH.md#ovhcloud-dedicated-servers)),
+  which our provider sets to the removable path (to verify, M0).
+- **Secure Boot** with our own keys, enrolled by the installer, only
+  where the firmware accepts them ([Installation](#installation)); which
+  keys and why: [SECURITY](SECURITY.md#secure-boot).
+- Virtual machines boot the same unified kernel image from the disk image
+  nixpkgs builds; nothing checks its signature: their firmware has no
+  Secure Boot of ours
+  ([RESEARCH](RESEARCH.md#ovhcloud-public-cloud-machines), R17).
 - **Cmdline**, in the signed image: `init=` the system's store path and
   a serial console for the BMC and QEMU; every other argument is in
-  [HARDENING](HARDENING.md#command-line). A boot entry's cmdline is
-  ignored under Secure Boot ([SECURITY](SECURITY.md#secure-boot)) and
-  used without it, in virtual machines (R17).
+  [HARDENING](HARDENING.md#command-line). A cmdline passed by a boot
+  entry or by iPXE is ignored under Secure Boot
+  ([SECURITY](SECURITY.md#secure-boot)). Without it, it replaces ours: on
+  bare metal the disk then stays closed (PCR 9, D8); in virtual machines
+  nothing stops it (R17).
 - **Microcode and firmware**: `hardware.cpu.amd.updateMicrocode` and
   `hardware.cpu.intel.updateMicrocode` (off by default in NixOS) put the
   microcode first in the initrd; `hardware.firmware = [ pkgs.linux-firmware ]`
@@ -197,15 +203,19 @@ unified kernel image (D26). Options considered:
 
 **Bare metal**, driven by our provider through the OVHcloud API:
 
-1. Set the server's custom iPXE script to ours and reboot it (which API
-   calls: to verify, M0). The script names the release and carries a
-   one-time token.
+1. Set the server's custom iPXE script to ours (`bootScript`,
+   `PUT /dedicated/server/{serviceName}`) and reboot it; a server with no
+   public interface gets it from our boot service
+   ([Network boot](#network-boot)). The script names the release and
+   carries a one-time token.
 2. iPXE loads our installer: a NixOS netboot system
    (`nixos/modules/installer/netboot/`) packed as one unified kernel image,
-   its whole root in the initrd, signed with our installer key. Secure Boot
-   checks it once our keys are enrolled
-   ([SECURITY](SECURITY.md#network-boot-integrity)). Its version and
-   revocation: Q12.
+   its whole root in the initrd, signed with our installer key. Nothing
+   checks that signature without Secure Boot
+   ([SECURITY](SECURITY.md#network-boot-integrity)). iPXE passes the
+   file's name as cmdline, which replaces the built-in one without Secure
+   Boot, so the script repeats the installer's whole cmdline (to verify,
+   M6). Its version and revocation: Q12.
 3. The installer fetches the bootstrap data from our provider with the
    token, over HTTPS.
 4. It runs disko: partitions every disk, builds the RAID10, formats LUKS2
@@ -223,33 +233,56 @@ unified kernel image (D26). Options considered:
    tree to the `store` and `store-verity` volumes, and checks them with
    `veritysetup verify` against the `usrhash=` in its cmdline
    ([SECURITY](SECURITY.md#store-integrity)).
-6. It copies the release's signed unified kernel image to every ESP and
-   creates the firmware boot entries.
+6. It copies the release's signed unified kernel image to every ESP, with
+   the same `/loader/boot-secret-mixin` on each: systemd's stub derives
+   from it a secret it adds to the initrd, so ESPs that differ would give
+   PCR 9 a different value per disk ([SECURITY](SECURITY.md#disk-encryption)).
 7. It writes the bootstrap data as a NoCloud seed
    (`/var/lib/cloud/seed/nocloud/`: `meta-data`, `user-data`, and
    `network-config` for the network of Q11), inside the encrypted disk.
-8. **First install on a machine only**: the firmware is in Setup Mode (no
-   platform key). The installer enrolls our `PK`, `KEK` and `db` from
-   authenticated variables prepared offline and signed by our keys, which
-   turns Secure Boot on (tool: to verify, M3); done when `SetupMode`
-   reads 0. A reinstall that finds our `PK` skips this step; any other
-   `PK` fails the install.
+8. **Only where the provider declares that the firmware takes our keys**,
+   on the first install: the firmware is in Setup Mode (no platform key).
+   The installer enrolls our `PK`, `KEK` and `db` from authenticated
+   variables prepared offline and signed by our keys, which turns Secure
+   Boot on (tool: to verify, M3); done when `SetupMode` reads 0. A
+   reinstall that finds our `PK` skips this step; any other `PK` fails
+   the install. Elsewhere this step is skipped.
 9. It posts its journal to our provider with the token, on success or
    failure, so a failed install can be read without the console
    (proposed).
 10. The provider points the server back at its disks, and the installer
-    reboots. On its first boot, under Secure Boot, the node replaces the
-    TPM slot with one bound to PCR 7 and to PCR 15 being zero
+    reboots. On its first boot, the node replaces the TPM slot with one
+    bound to this boot's PCRs 4 and 9 and to PCR 15 being zero
     (`systemd-cryptenroll --wipe-slot=tpm2 --unlock-tpm2-device=auto
-    --tpm2-pcrs=7+15:sha256=<64 zeros>`), once, with a marker file, and only when the `SecureBoot` EFI variable reads 1. From
-    then on only a machine booting our signed node image opens the disk
-    (D8). Between the install and that first boot, the TPM releases the
-    key to any OS: a window of one reboot, under our provider's control.
+    --tpm2-pcrs=4+9+15:sha256=<64 zeros>`), once, with a marker file.
+    Where the installer enrolled Secure Boot keys: PCRs 7, 9 and 15, and
+    only when the `SecureBoot` EFI variable reads 1. From then on only
+    this machine booting this release opens the disk (D8). Between the
+    install and that first boot, the TPM releases the key to any OS: a
+    window of one reboot, under our provider's control.
 
 Fallback when PXE is not available: the same installer steps run over
 SSH from OVHcloud's rescue mode, after a kexec into our installer, as
-`nixos-anywhere` does. It needs Secure Boot off or that system signed (to
-verify, M6).
+`nixos-anywhere` does. Where Secure Boot is on, it needs it off or that
+system signed (to verify, M6).
+
+### Network boot
+
+| Server | Where iPXE comes from |
+|---|---|
+| Has a public interface | OVHcloud's network boot, at every boot |
+| Private interfaces only (every link aggregated) | Our own DHCP, TFTP and HTTP service in the private network: OVHcloud's is out of reach ([RESEARCH](RESEARCH.md#ovhcloud-dedicated-servers)) |
+
+Our boot service is shared with the Cluster API provider (D44): this
+project publishes, with each release, the iPXE build, the script template
+and the installer; the provider serves them and decides per machine
+between the installer and the disk (this split: proposed). It serves
+every boot of those servers, not only installs, so it must be up when
+they reboot.
+
+The disk key is bound to the iPXE that ran (PCR 4): changing iPXE on
+either path closes the disks of installed machines at their next boot
+(R28). Ours changes only with a roll.
 
 **Virtual machines**: the image is uploaded to Glance with
 `hw_firmware_type=uefi`; CAPO boots it; cloud-init reads the config drive
@@ -401,9 +434,13 @@ No prior art found for Cluster API's kubeadm providers on NixOS (risk R9).
   `/run/systemd/resolve/resolv.conf`, the upstream servers, not the stub
   at `127.0.0.53`, which would loop through CoreDNS.
 - **Bare metal network**: written by the installer as NoCloud
-  `network-config`; vRack, bonding, VLANs and MTU depend on Q11.
+  `network-config`, from what the provider declares per machine. It must
+  cover OVHcloud's vRack, link aggregation (bonding), VLANs, jumbo frames
+  and static addresses, all in use (Q11). Most servers have two Mellanox
+  cards of two ports each, bonded; some keep a public interface. The
+  installer brings up the same network itself, to download the release.
 - **MTU**: Cilium detects the uplink's MTU and subtracts WireGuard's
-  overhead; the uplink's own MTU is Q11's.
+  overhead; the uplink's own MTU comes with the machine's network.
 - IP forwarding on: waived in CIS ([SECURITY](SECURITY.md#cis-level-2)).
 - **Traffic between nodes is encrypted by Cilium with WireGuard** (D27):
   `encryption.enabled=true`, `encryption.type=wireguard`. Cilium manages
@@ -486,12 +523,12 @@ read under AppArmor and `hidepid`: to verify, M4.
   | Metric | Source |
   |---|---|
   | `fok_release_info{release, kubernetes}` | `IMAGE_VERSION` in `/etc/os-release` |
-  | `fok_secure_boot_enabled` | the `SecureBoot` EFI variable |
+  | `fok_secure_boot_enabled` | the `SecureBoot` EFI variable (where our keys are enrolled) |
   | `fok_pcr15_measured` | the initrd's PCR 15 check (bare metal, [SECURITY](SECURITY.md#disk-encryption)) |
   | `fok_tpm_present` | `/sys/class/tpm/tpm0` (bare metal) |
 
-- Alerts on these are the cluster's. A missing Secure Boot on bare metal,
-  or an audit record of an IPE policy change or switch to permissive
+- Alerts on these are the cluster's. Secure Boot off on a machine that
+  has our keys, or an audit record of an IPE policy change or switch to permissive
   (R26), is a security event, not only a failure. A corrupted store panics the
   machine (D36) and shows in the pstore log.
 - **Replacement on failure** (D30): node-problem-detector sets
@@ -538,9 +575,12 @@ workers. For an OS-only change, the canary goes first.
   Out-of-band release for a critical advisory, within D38's targets.
 - Each new NixOS release (May and November) is adopted within its first
   month: the previous one stops getting fixes one month after (R5).
-- One system per supported Kubernetes minor (today 1.35, 1.36, 1.37) and
-  platform (bare metal, OpenStack): 6 amd64 systems a week, plus arm64
-  for development. The installer is built with the release.
+- One system per supported Kubernetes minor and platform (bare metal,
+  OpenStack): 6 amd64 systems a week, plus arm64 for development. A minor
+  is supported once a stable Cilium is tested with it. That is 1.36 today:
+  Cilium v1.20.6 tests 1.33 to 1.36, its main branch 1.37
+  (`Documentation/network/kubernetes/compatibility.rst`). 1.37 and 1.38
+  follow. The installer is built with the release.
 - One tag per Kubernetes minor: `YYYYMMDD-v1.37.4k8s`. A second release
   the same day: `20261211.1-v1.37.4k8s`.
 

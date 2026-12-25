@@ -10,9 +10,11 @@ Status: design. Nothing is built yet.
   and the installer have no Nix, and nodes are never changed in place.
 - Kubernetes comes from Cluster API with the kubeadm providers, bootstrapped
   by the real cloud-init. Cilium is the network plugin.
-- Bare metal: PXE install onto RAID10, LUKS2 sealed in the TPM, Secure Boot
-  with our own keys. Virtual machines: a disk image on OpenStack. On both,
-  the system is a read-only image checked block by block (dm-verity).
+- Any provider whose machines boot by UEFI; OVHcloud first. Bare metal:
+  PXE install onto RAID10, LUKS2 sealed in the TPM, Secure Boot with our
+  own keys where the firmware takes them. Virtual machines: a disk image
+  on OpenStack. On both, the system is a read-only image checked block by
+  block (dm-verity).
 - Every fix is a new release, and Cluster API replaces the machines,
   every week. Data on a node lives as long as its machine.
 
