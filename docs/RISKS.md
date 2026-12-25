@@ -81,7 +81,6 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | systemd's veritysetup generator opening LVM volumes inside LUKS from `systemd.verity_usr_data=` and `systemd.verity_usr_hash=`, and the store bind mounted from `/usr/nix/store` (R21) | [SECURITY](SECURITY.md#store-integrity) | M3 |
 | `panic-on-corruption` passed through `systemd.verity_usr_options=` | [SECURITY](SECURITY.md#store-integrity) | M3 |
 | An EROFS store image identical across two builds | [BUILD](BUILD.md#signing) | M3 |
-| `systemd-repart` in the initrd ordered before the mounts it creates partitions for | [ARCHITECTURE](ARCHITECTURE.md#disk-layout) | M1 |
 | cloud-init `runcmd` scripts run under D41's `noexec` `/var` | [HARDENING](HARDENING.md#executable-mounts) | M2 |
 | The `rp_filter` values after Cilium and systemd have run | [HARDENING](HARDENING.md#reverse-path-filtering) | M2 |
 | `/dev/kvm` on GitHub's arm64 runners | [BUILD](BUILD.md#github-actions) | M1 |

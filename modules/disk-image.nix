@@ -1,0 +1,130 @@
+# The disk image of virtual machines: an ESP with the unified kernel image, the
+# store under dm-verity, and a root that grows on first boot, when the other
+# partitions are created (docs/ARCHITECTURE.md#disk-layout).
+{
+  config,
+  lib,
+  modulesPath,
+  pkgs,
+  ...
+}:
+
+let
+  inherit (config.image.repart.verityStore) partitionIds;
+
+  # Created on first boot, in this order. Sizes are provisional (Q5).
+  created = [
+    {
+      path = "/var";
+      size.SizeMinBytes = "8G";
+    }
+    (fixed "/var/lib/etcd" "8G")
+    (fixed "/var/tmp" "2G")
+    (fixed "/var/log" "4G")
+    (fixed "/var/log/audit" "1G")
+    (fixed "/home" "1G")
+  ];
+
+  fixed = path: size: {
+    inherit path;
+    size = {
+      SizeMinBytes = size;
+      SizeMaxBytes = size;
+    };
+  };
+
+  label = path: lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" path);
+
+  # noexec, with its exceptions, comes with D41.
+  options = [
+    "nodev"
+    "nosuid"
+  ];
+in
+{
+  imports = [
+    "${modulesPath}/image/repart.nix"
+    "${modulesPath}/profiles/qemu-guest.nix"
+  ];
+
+  image.repart = {
+    enable = true;
+    name = "fok";
+    # Ours, so that partition identifiers are not those of every NixOS image.
+    seed = "5f0c1a52-6a0b-4c3e-9d55-0f6f1f1b7a11";
+
+    verityStore = {
+      enable = true;
+      # Firmware boots it from any disk, without a boot entry.
+      ukiPath = "/EFI/BOOT/BOOT${lib.toUpper config.nixpkgs.hostPlatform.efiArch}.EFI";
+    };
+
+    partitions = {
+      ${partitionIds.esp}.repartConfig = {
+        Type = "esp";
+        Format = "vfat";
+        SizeMinBytes = "256M";
+      };
+      # The store partition is mounted at /usr, read only.
+      ${partitionIds.store}.contents."/bin".source = pkgs.linkFarm "usr-bin" {
+        env = config.environment.usrbinenv;
+      };
+      "30-root".repartConfig = {
+        Type = "root";
+        Label = "root";
+        Format = "ext4";
+        SizeMinBytes = "256M";
+      };
+    };
+  };
+  system.activationScripts.usrbinenv = lib.mkForce "";
+
+  boot.initrd.systemd.repart.enable = true;
+  # The n-th definition of a type is the n-th partition of that type: the root
+  # is the image's, and the others keep their order.
+  systemd.repart.partitions = {
+    "10-root" = {
+      Type = "root";
+      SizeMinBytes = "4G";
+      SizeMaxBytes = "4G";
+    };
+  }
+  // lib.listToAttrs (
+    lib.imap0 (
+      index:
+      { path, size }:
+      lib.nameValuePair "${toString (20 + index)}-${label path}" (
+        size
+        // {
+          Type = "linux-generic";
+          Label = label path;
+          Format = "ext4";
+        }
+      )
+    ) created
+  );
+
+  fileSystems = {
+    "/" = {
+      device = "/dev/disk/by-partlabel/root";
+      fsType = "ext4";
+      autoResize = true;
+      inherit options;
+    };
+    "/tmp" = {
+      device = "tmpfs";
+      fsType = "tmpfs";
+      options = options ++ [ "mode=1777" ];
+    };
+  }
+  // lib.listToAttrs (
+    map (
+      { path, ... }:
+      lib.nameValuePair path {
+        device = "/dev/disk/by-partlabel/${label path}";
+        fsType = "ext4";
+        inherit options;
+      }
+    ) created
+  );
+}
