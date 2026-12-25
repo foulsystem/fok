@@ -5,7 +5,7 @@
 let
   inherit (pkgs) lib;
 
-  toplevel =
+  node =
     extra:
     (pkgs.nixos {
       imports = [ ../modules/node.nix ];
@@ -14,17 +14,25 @@ let
         fsType = "ext4";
       };
       environment.systemPackages = extra;
-    }).config.system.build.toplevel;
+    }).config;
 
   refuses =
     package:
     pkgs.testers.testBuildFailure' {
-      drv = toplevel [ package ];
+      drv = (node [ package ]).system.build.toplevel;
       expectedBuilderLogEntries = [ "contains the following disallowed paths" ];
     };
+
+  inherit ((node [ ]).boot.kernelPackages) kernel;
 in
 {
-  closure = toplevel [ ];
+  closure = (node [ ]).system.build.toplevel;
+
+  # Refers to every output of the kernel, so that CI keeps them all between
+  # runs (scripts/ci.nu): a missing one means building the kernel again.
+  kernel-outputs = pkgs.writeText "kernel-outputs" (
+    lib.concatMapStrings (output: "${kernel.${output}}\n") kernel.outputs
+  );
 }
 // lib.mapAttrs' (name: package: lib.nameValuePair "closure-refuses-${name}" (refuses package)) {
   inherit (pkgs) gcc nix perl;

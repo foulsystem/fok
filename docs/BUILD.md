@@ -173,8 +173,12 @@ Public repositories, our CI only (D21).
 - Each `flake.lock` update also runs the nixpkgs tests of the pieces we
   depend on, which NixOS's channel does not wait for (R24).
 - Runner limits: 4 processors, 16 GB of memory, about 14 GB of free disk,
-  6 hours per job, 10 GB of cache per repository. Our binary cache is the
-  cache between runs, not the GitHub cache. The kernel is the longest
-  build; measure it first.
+  6 hours per job, 10 GB of cache per repository. The kernel is the longest
+  build.
+- Between runs, GitHub's cache keeps the results of the checks and every
+  output of the kernel (`scripts/ci.nu`, under 1 GB compressed), so a run
+  builds only what changed. GitHub drops the oldest entries over the
+  limit. Pull requests read the entries of `main` and cannot write them.
+  The entries are not signed: the publishing job never restores them.
 - Renovate opens the weekly pull requests: `flake.lock` (its `nix`
   manager), Kubernetes patch versions, pinned actions.

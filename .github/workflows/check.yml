@@ -32,9 +32,29 @@ jobs:
         with:
           installer-version: 2.36.1
 
+      # A key is never overwritten: each run saves its own, and restores the
+      # latest one.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/nix-cache
+          key: nix-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: nix-amd64-
+
+      - run: nix develop --command nu scripts/ci.nu import /tmp/nix-cache
+
       # One build at a time: the kernel takes every processor, and the cluster
-      # test runs two virtual machines.
+      # test runs two virtual machines. The limit leaves time to save the cache.
       - run: nix flake check --print-build-logs --keep-going --max-jobs 1
+        timeout-minutes: 330
+
+      - run: nix develop --command nu scripts/ci.nu export /tmp/nix-cache
+        if: always()
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: /tmp/nix-cache
+          key: nix-amd64-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Record sizes
         if: always()
