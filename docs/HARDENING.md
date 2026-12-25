@@ -29,13 +29,13 @@ and SCTP, RDS, TIPC ([SECURITY](SECURITY.md#cis-level-2)).
 | `HIBERNATION`, `PROC_KCORE` | n | KSPP. Lockdown `integrity` blocks hibernation; `/proc/kcore` only under `confidentiality`. Off removes the code. `LEGACY_TIOCSTI` is already n in nixpkgs since 6.2 (`pkgs/os-specific/linux/kernel/common-config.nix:1485`) |
 | `KEXEC`, `KEXEC_FILE` | n | KSPP. No kdump on nodes: a crashed node is replaced, and its panic log is kept in pstore (D36). Removes `kernel.kexec_load_disabled` with it, so `security.protectKernelImage` is not used |
 | `PSTORE`, `EFI_VARS_PSTORE` | y | nixpkgs' default (`pkgs/os-specific/linux/kernel/common-config.nix:1272-1273`); the panic log of D36 (in EFI variables under OVMF and OVHcloud firmware: to verify, M3, M6) |
-| `IA32_EMULATION`, `COMPAT` | n | KSPP. Breaks 32-bit container images (`linux/386`): none expected |
+| `IA32_EMULATION` (amd64), `COMPAT` | n | KSPP. Breaks 32-bit container images (`linux/386`, `linux/arm`): none expected |
 | `INIT_ON_FREE_DEFAULT_ON`, `SLAB_MERGE_DEFAULT=n`, `DEFAULT_MMAP_MIN_ADDR=65536`, `RANDOMIZE_KSTACK_OFFSET_DEFAULT` | | KSPP, same as the cmdline, so that the default is safe |
 | `CGROUP_FAVOR_DYNMODS` | y | Our Fedora CoreOS node image: container starts otherwise serialize on a cgroup lock |
 | `USER_NS`, `IO_URING`, `INET_DIAG`, `KPROBES`, `FTRACE`, `KALLSYMS`, `MODULES`, `BPF_SYSCALL` | kept | Kubernetes user namespaces, workloads (Q6), Cilium's socket load balancer, eBPF tracing (Cilium, Tetragon), module loading after boot |
 | `WIREGUARD`, `DM_VERITY`, `EROFS_FS` | kept, as modules | Cilium's encryption between nodes ([ARCHITECTURE](ARCHITECTURE.md#network)); the store image ([SECURITY](SECURITY.md#store-integrity)) |
 | `XFS_FS`, `NFS_FS`, `ISCSI_TCP`, `BLK_DEV_RBD`, `BLK_DEV_NBD`, `DM_CRYPT` | kept, as modules | Storage drivers (CSI) mount network volumes with them (D37) |
-| `IP_NF_IPTABLES`, `IP_NF_FILTER`, `IP_NF_NAT`, `BRIDGE_NF_EBTABLES` | modules, blocked with `install /bin/false` | Legacy iptables tables; `xt_*` and `NFT_COMPAT` stay for `iptables-nft` and Cilium (to verify, M1) |
+| `NETFILTER_XTABLES_LEGACY` | n | nixpkgs' default on 6.18. Legacy iptables, ebtables and arptables tables are not built; `xt_*` and `NFT_COMPAT` stay for `iptables-nft` and Cilium |
 | `STATIC_USERMODEHELPER` | kept off | Needs a helper binary we do not have; waived |
 | `CFI_CLANG`, `RANDSTRUCT` | later | Need a Clang-built kernel; nixpkgs builds with GCC |
 
@@ -49,13 +49,13 @@ or iPXE passes another one: [ARCHITECTURE](ARCHITECTURE.md#boot).
 
 | Argument | Why | Note |
 |---|---|---|
-| `lockdown=integrity` | No unsigned modules or kexec, no `/dev/mem`, no hibernation | Not `confidentiality`: it also blocks kprobes, tracefs and BPF reads of kernel memory (Tetragon, Falco, bpftrace); on our Fedora CoreOS image it stopped systemd's `RestrictFileSystems=` and `systemd-nsresourced`. Cilium under `integrity`: to verify, M1 |
+| `lockdown=integrity` | No unsigned modules or kexec, no `/dev/mem`, no hibernation | Not `confidentiality`: it also blocks kprobes, tracefs and BPF reads of kernel memory (Tetragon, Falco, bpftrace); on our Fedora CoreOS image it stopped systemd's `RestrictFileSystems=` and `systemd-nsresourced`. Cilium runs under `integrity` (`tests/cluster.nix`) |
 | `module.sig_enforce=1` | D17 | |
 | `audit=1 audit_backlog_limit=8192` | CIS, STIG | |
 | `ipv6.disable=1` | D15 | |
 | `init_on_free=1 page_alloc.shuffle=1 slab_nomerge randomize_kstack_offset=on` | KSPP | `init_on_alloc` is nixpkgs' default. Memory bandwidth cost: to verify, M1 |
 | `vsyscall=none` (amd64) | KSPP | |
-| `debugfs=off`, `hash_pointers=always` | KSPP | Cilium without debugfs, and `hash_pointers=` on 6.18: to verify, M1 |
+| `debugfs=off`, `hash_pointers=always` | KSPP | Cilium runs without debugfs (`tests/cluster.nix`) |
 | `lsm=` with AppArmor and IPE | D5, D40 | Written by NixOS from `security.lsm`, which `security.apparmor` fills; the exact list asserted on the built system. Lockdown is an early security module, active whatever this list |
 | `usrhash=<root hash>`, `systemd.verity_usr_data=`, `systemd.verity_usr_hash=`, `systemd.verity_usr_options=panic-on-corruption` | D26, D36 | nixpkgs adds the hash when it builds the unified kernel image from the store image ([SECURITY](SECURITY.md#store-integrity)); the device paths on bare metal only |
 | `proc_mem.force_override=ptrace` | KSPP asks `never` | `ptrace` keeps debuggers working in debug containers |
@@ -105,8 +105,9 @@ address failover and Cilium's L2 announcements), `tcp_sack=0`
 
 The kernel uses the higher of `conf.all` and
 the interface's value, and Cilium sets `conf.all` to 0 at start and every
-10 minutes after (`pkg/datapath/linux/sysctl/cell.go:65-69`; for the
-Cilium version we ship: to verify, M1), and 0 on its own interfaces.
+10 minutes after (`pkg/datapath/loader/base.go:301`,
+`pkg/datapath/linux/sysctl/cell.go:65-69`, v1.20.6), and 0 on its own
+interfaces. The values on a running node: to verify, M2.
 
 | Interfaces | `rp_filter` | Why |
 |---|---|---|

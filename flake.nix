@@ -23,6 +23,7 @@
         // import ./tests/closure.nix { inherit pkgs; }
         // {
           cluster = pkgs.testers.runNixOSTest ./tests/cluster.nix;
+          kernel = pkgs.testers.runNixOSTest ./tests/kernel.nix;
           node = pkgs.testers.runNixOSTest ./tests/node.nix;
           scripts = pkgs.callPackage ./tests/scripts.nix { };
         }

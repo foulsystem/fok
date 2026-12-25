@@ -4,6 +4,7 @@
 
 {
   imports = [
+    ./kernel.nix
     "${modulesPath}/profiles/minimal.nix"
     "${modulesPath}/profiles/perlless.nix"
   ];

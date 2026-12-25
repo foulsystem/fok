@@ -39,13 +39,15 @@ stable releases, which reach us with the weekly `flake.lock` update.
   alike. `linuxPackages.rebuildImage { modulesTree = ...; }`
   (`pkgs/os-specific/linux/kernel/rebuild-image.nix`) embeds the
   certificates of a module tree into the kernel image with
-  `scripts/insert-sys-cert`, in space reserved for 12000 certificates
+  `scripts/insert-sys-cert`, in space reserved for 10758 certificates
   (`pkgs/os-specific/linux/kernel/common-config.nix:860-861`). With the system's module tree and
   `module.sig_enforce=1`, the kernel loads only the modules of this exact
   system, and no private key signs them. Our node certificate is embedded
   the same way, for the IPE policy (D40):
   [HARDENING](HARDENING.md#module-loading-policy). This mechanism is new and
-  not wired into NixOS's options: we wire it (to verify, M1; risk R13).
+  not wired into NixOS's options: `modules/kernel.nix` does it, and
+  `tests/kernel.nix` checks that a module from outside the system is
+  refused, signed or not (risk R13).
 - **Kernel updates and Cilium**: a new kernel has broken Cilium's eBPF
   programs before (seen on our Fedora CoreOS image). The weekly update
   boots a cluster with Cilium in CI before release (risk R15).

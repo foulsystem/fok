@@ -46,7 +46,7 @@ Done when, in a NixOS test in `checks`, in CI on amd64:
   second, with no `--ignore-preflight-errors`; Cilium replaces kube-proxy;
   images imported from the system, no network to registries (R9);
 - Cilium runs with `lockdown=integrity`, no IPv6 stack, the `nft`
-  backend and the legacy `x_tables` tables blocked (R15);
+  backend and no legacy `x_tables` tables (R15);
 - an unsigned module is refused (R13);
 - the build fails when `perl`, `nix` or `gcc` is added to the closure,
   and the node boots with the `/etc` overlay and `userborn`; or D35 is
