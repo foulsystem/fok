@@ -1,60 +1,83 @@
 #!/usr/bin/env nu
-# Keep the results of the flake's checks between CI runs.
-#
-# GitHub's cache stores one directory: a Nix binary cache, imported before
-# `nix flake check` and written again after it (docs/BUILD.md#github-actions).
+# Jobs of the `ci` workflow, made from the flake's checks
+# (docs/BUILD.md#github-actions).
 
-# Address of a directory used as a Nix binary cache
-export def store-url [
-    directory: path # the binary cache's directory
-]: nothing -> string {
-    $"file://($directory | path expand)?compression=zstd"
+# The arm64 runners have no KVM: only amd64 boots virtual machines.
+const PLATFORMS = [
+    [system arch runner boots];
+    [x86_64-linux amd64 ubuntu-26.04 true]
+    [aarch64-linux arm64 ubuntu-26.04-arm false]
+]
+
+# Job a check belongs to
+#
+# `build` jobs keep what they build between runs, `test` jobs only that they
+# passed, and the `fast` job runs the rest. A check named nowhere here gets a
+# test job of its own.
+export def job-of [
+    check: string # name of the check in the flake
+]: nothing -> record<kind: string, name: string> {
+    match $check {
+        "format" | "scripts" => {kind: fast name: fast}
+        "kernel-outputs" => {kind: build name: kernel}
+        "bootstrap-data" | "kubernetes-outputs" => {kind: build name: kubernetes}
+        _ if ($check starts-with "closure") => {kind: test name: closure}
+        _ if ($check starts-with "nixpkgs-") => {kind: test name: nixpkgs}
+        _ => {kind: test name: $check}
+    }
 }
 
-# Output paths of this machine's checks, built or not
-def check-paths []: nothing -> list<string> {
-    ^nix eval --json $".#checks.($nu.os-info.arch)-linux" --apply "builtins.mapAttrs (_: check: check.outPath)"
-    | from json
+# Jobs of one platform
+#
+# The key of a job changes when anything its checks are built from does.
+export def platform-jobs [
+    platform: record<system: string, arch: string, runner: string, boots: bool>
+    derivations: record # derivation path of each check
+]: nothing -> table {
+    $derivations
+    | transpose check derivation
+    | each {|row| $row | merge (job-of $row.check) }
+    | where kind != fast
+    | where {|row| $platform.boots or $row.kind == build or $row.name == closure }
+    | group-by {|row| $"($row.kind) ($row.name)" }
     | values
+    | each {|rows|
+        let job = $rows | first
+        let hash = $rows.derivation | sort | str join "\n" | hash sha256
+        {
+            kind: $job.kind
+            name: $job.name
+            arch: $platform.arch
+            runner: $platform.runner
+            checks: ($rows.check | each {|check| $".#checks.($platform.system).($check)" } | str join " ")
+            key: $"($job.kind)-($job.name)-($platform.arch)-($hash)"
+        }
+    }
 }
 
-# Store paths a binary cache holds
-#
-# Named one by one because `nix copy --all` through the Nix daemon copies a path
-# before those it refers to, and fails.
-def cached-paths [
-    directory: path # the binary cache's directory
-]: nothing -> list<string> {
-    glob ($directory | path join "*.narinfo")
-    | each {|file| open --raw $file | lines | parse "StorePath: {path}" | get path }
-    | flatten
-}
-
-# Keep the results of the flake's checks between CI runs
+# Jobs of the workflow, made from the flake's checks
 def main []: nothing -> nothing {
     help main
 }
 
-# Copy every path of the directory into the Nix store
+# Derivation path of each check of one system
 #
-# The paths carry no signature: the user must be trusted by the Nix daemon.
-# Without the directory, as on the first run, nothing is copied.
-def "main import" [
-    directory: path # the binary cache's directory
-]: nothing -> nothing {
-    let cached = cached-paths $directory
-    if ($cached | is-not-empty) {
-        ^nix copy --no-check-sigs --from (store-url $directory) ...$cached
-    }
+# One system at a time: evaluating both together takes too much memory.
+def derivations [
+    system: string # as in the flake's outputs
+]: nothing -> record {
+    ^nix eval --json $".#checks.($system)" --apply "builtins.mapAttrs (_: check: check.drvPath)"
+    | from json
 }
 
-# Replace the directory with the results of the checks that passed
-def "main export" [
-    directory: path # the binary cache's directory
-]: nothing -> nothing {
-    let built = check-paths | where {|path| (^nix path-info $path | complete).exit_code == 0 }
-    rm --recursive --force $directory
-    if ($built | is-not-empty) {
-        ^nix copy --to (store-url $directory) ...$built
+# Print the matrices of the `build` and `test` jobs, as GitHub job outputs
+def "main jobs" []: nothing -> string {
+    let jobs = $PLATFORMS | each {|platform| platform-jobs $platform (derivations $platform.system) } | flatten
+    let builds = $jobs | where kind == build
+    # Each test restores what its platform's build jobs kept.
+    let tests = $jobs | where kind == test | each {|job|
+        let kept = $builds | where arch == $job.arch | select name key | transpose --header-row --as-record
+        $job | insert kept $kept
     }
+    $"builds=($builds | to json --raw)\ntests=($tests | to json --raw)"
 }

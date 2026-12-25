@@ -1,0 +1,176 @@
+name: ci
+
+# Builds what is slow and keeps it, then runs each test of the flake in a job of its own (docs/BUILD.md#github-actions).
+# scripts/ci.nu makes the list of jobs from the flake's checks. The `required` job is the one status the branch ruleset
+# names.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+# On main, a new push waits: cancelling would lose the kernel being built.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  fast:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      builds: ${{ steps.jobs.outputs.builds }}
+      tests: ${{ steps.jobs.outputs.tests }}
+    steps:
+      # Nix downloads sources from many hosts, so no job that runs it blocks egress.
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78 # v1.1.1
+        with:
+          installer-version: 2.36.1
+      - name: Check the format and the scripts
+        run: nix build --no-link --print-build-logs --keep-going .#checks.x86_64-linux.{format,scripts}
+      # Evaluates every check, on both architectures.
+      - id: jobs
+        name: List the jobs
+        shell: bash
+        run: nix develop --command nu scripts/ci.nu jobs | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: build ${{ matrix.name }} ${{ matrix.arch }}
+    needs: fast
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.fast.outputs.builds) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    env:
+      CACHE: /tmp/nix-cache/${{ matrix.name }}
+      CHECKS: ${{ matrix.checks }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CACHE }}
+          key: ${{ matrix.key }}
+          lookup-only: true
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Its build tree may not fit in the 14 GB GitHub guarantees.
+      - name: Make room for the kernel
+        if: steps.kept.outputs.cache-hit != 'true' && matrix.name == 'kernel'
+        run: |
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache /usr/local/lib/android /usr/share/dotnet
+          df -h /
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78 # v1.1.1
+        with:
+          installer-version: 2.36.1
+      - name: Build
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          read -ra checks <<< "$CHECKS"
+          nix build --no-link --print-build-logs "${checks[@]}"
+          nix copy --to "file://$CACHE?compression=zstd" "${checks[@]}"
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CACHE }}
+          key: ${{ matrix.key }}
+
+  test:
+    name: test ${{ matrix.name }} ${{ matrix.arch }}
+    needs: [fast, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.fast.outputs.tests) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      CHECKS: ${{ matrix.checks }}
+      # An empty file, whose cache entry says that these very checks passed.
+      PASSED: /tmp/passed
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - id: passed
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PASSED }}
+          key: ${{ matrix.key }}
+          lookup-only: true
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/nix-cache/kernel
+          key: ${{ matrix.kept.kernel }}
+          fail-on-cache-miss: true
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/nix-cache/kubernetes
+          key: ${{ matrix.kept.kubernetes }}
+          fail-on-cache-miss: true
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78 # v1.1.1
+        with:
+          installer-version: 2.36.1
+      # Ubuntu denies unprivileged programs a user namespace they can use; systemd-repart builds the disk image in one.
+      - if: steps.passed.outputs.cache-hit != 'true'
+        run: sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+      # What the build jobs kept carries no signature.
+      - name: Test
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: |
+          read -ra checks <<< "$CHECKS"
+          nix build --no-link --print-build-logs --keep-going \
+            --extra-substituters 'file:///tmp/nix-cache/kernel?trusted=true file:///tmp/nix-cache/kubernetes?trusted=true' \
+            "${checks[@]}"
+          touch "$PASSED"
+      - if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PASSED }}
+          key: ${{ matrix.key }}
+
+  required:
+    if: always()
+    needs: [fast, build, test]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # It makes no request: every egress is blocked.
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+      - name: Every needed job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result != "success") | "::error::\(.key): \(.value.result)"' <<< "$NEEDS")
+          [ -z "$failed" ] || { echo "$failed"; exit 1; }

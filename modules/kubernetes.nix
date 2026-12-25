@@ -9,34 +9,15 @@
 }:
 
 let
-  # Version, source and images, all pinned by hash.
-  release = lib.importJSON ../kubernetes/${config.fok.kubernetes.minor}.json;
-
-  kubernetes =
-    (pkgs.kubernetes.override {
-      buildGoModule = pkgs."buildGo${lib.replaceStrings [ "_" ] [ "" ] release.go}Module";
-      # Built from the package it is linked into, so of the same version.
-      kubectl = pkgs.kubectl.override { inherit kubernetes; };
-    }).overrideAttrs
-      (
-        finalAttrs: old: {
-          inherit (release) version;
-          src = old.src.override {
-            tag = "v${finalAttrs.version}";
-            inherit (release) hash;
-          };
-        }
-      );
-
-  images = map (
-    image:
-    pkgs.dockerTools.pullImage {
-      imageName = image.name;
-      imageDigest = image.digest;
-      finalImageTag = image.tag;
-      hash = image.hash.${pkgs.go.GOARCH};
-    }
-  ) release.images;
+  inherit
+    (import ../kubernetes {
+      inherit lib pkgs;
+      inherit (config.fok.kubernetes) minor;
+    })
+    release
+    package
+    images
+    ;
 
   pause = lib.findFirst (
     image: lib.hasSuffix "/pause" image.name
@@ -59,7 +40,9 @@ in
 {
   options.fok.kubernetes.minor = lib.mkOption {
     type = lib.types.enum (
-      map (lib.removeSuffix ".json") (lib.attrNames (builtins.readDir ../kubernetes))
+      map (lib.removeSuffix ".json") (
+        lib.filter (lib.hasSuffix ".json") (lib.attrNames (builtins.readDir ../kubernetes))
+      )
     );
     description = "Kubernetes minor of the node, one of the files in kubernetes/.";
   };
@@ -160,14 +143,14 @@ in
       serviceConfig = {
         # Written by kubeadm.
         EnvironmentFile = "-/var/lib/kubelet/kubeadm-flags.env";
-        ExecStart = "${kubernetes}/bin/kubelet $KUBELET_KUBECONFIG_ARGS $KUBELET_CONFIG_ARGS $KUBELET_KUBEADM_ARGS";
+        ExecStart = "${package}/bin/kubelet $KUBELET_KUBECONFIG_ARGS $KUBELET_CONFIG_ARGS $KUBELET_KUBEADM_ARGS";
         Restart = "always";
         RestartSec = 10;
       };
     };
 
     environment.systemPackages = [
-      kubernetes
+      package
       pkgs.cri-tools
     ];
     environment.etc."crictl.yaml".text = ''
@@ -176,7 +159,7 @@ in
 
     # What the user data's commands call: kubeadm, and what it calls.
     services.cloud-init.extraPackages = [
-      kubernetes
+      package
       pkgs.cri-tools
     ];
   };
