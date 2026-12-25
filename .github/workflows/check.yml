@@ -69,10 +69,12 @@ jobs:
 
       - id: export
         run: nix develop --command nu scripts/ci.nu export /tmp/nix-cache
-        if: always()
+        # After a failure too, to keep the kernel. Not after a cancellation: the
+        # next run would restore what little was built instead of main's cache.
+        if: ${{ !cancelled() }}
 
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: always() && steps.export.outcome == 'success'
+        if: ${{ !cancelled() && steps.export.outcome == 'success' }}
         with:
           path: /tmp/nix-cache
           key: nix-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
