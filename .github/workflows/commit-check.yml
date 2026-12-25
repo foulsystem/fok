@@ -1,0 +1,24 @@
+name: commit-check
+
+# Every commit of a pull request follows Conventional Commits, its branch name Conventional Branch and its title the
+# commit rules (foulsystem/.github's commit-check.yml): checked when the pull request opens, gets commits or is edited.
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  commit-check:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: foulsystem/.github/.github/workflows/commit-check.yml@main

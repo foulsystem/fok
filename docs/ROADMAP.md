@@ -139,7 +139,7 @@ Also: R17 updated with OVHcloud's answer, or the date it was asked.
 
 ## M5: releases
 
-The weekly release (D13): bumps by Renovate, `system.image.version`,
+The weekly release (D13): Kubernetes bumps, `system.image.version`,
 builds of every system, signing in the protected environment, store
 images and manifests published, software bill of materials,
 vulnerability scan (D22).

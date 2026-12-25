@@ -1,0 +1,27 @@
+name: renovate-config
+
+# Validates renovate.json5 (foulsystem/.github's renovate-config.yml, `renovate-config-validator --strict`) when a pull
+# request or a push to main changes it or this workflow.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - renovate.json5
+      - .github/workflows/renovate-config.yml
+  pull_request:
+    paths:
+      - renovate.json5
+      - .github/workflows/renovate-config.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  renovate-config:
+    permissions:
+      contents: read
+    uses: foulsystem/.github/.github/workflows/renovate-config.yml@main

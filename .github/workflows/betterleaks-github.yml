@@ -1,0 +1,24 @@
+name: betterleaks-github
+
+# Secret scanning of the pull requests, issues and issue comments (foulsystem/.github's betterleaks-github.yml), every
+# day and by hand; findings in code scanning (tool and category `betterleaks-github`). The git history is
+# betterleaks.yml's.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  betterleaks-github:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      security-events: write
+    uses: foulsystem/.github/.github/workflows/betterleaks-github.yml@main
