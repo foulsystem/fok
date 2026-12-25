@@ -33,6 +33,10 @@ jobs:
         with:
           installer-version: 2.36.1
 
+      # Ubuntu denies unprivileged programs a user namespace they can use;
+      # systemd-repart builds the disk image in one.
+      - run: sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+
       # A key is never overwritten: each run saves its own, and restores the
       # latest one.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
