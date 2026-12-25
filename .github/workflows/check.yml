@@ -1,0 +1,43 @@
+# Every check of the flake, on amd64 with KVM (docs/BUILD.md#github-actions).
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The kernel's build tree may not fit in the 14 GB GitHub guarantees.
+      - name: Remove toolchains we do not use
+        run: |
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache /usr/local/lib/android /usr/share/dotnet
+          df -h /
+
+      - uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78 # v1.1.1
+        with:
+          installer-version: 2.36.1
+
+      # One build at a time: the kernel takes every processor, and the cluster
+      # test runs two virtual machines.
+      - run: nix flake check --print-build-logs --keep-going --max-jobs 1
+
+      - name: Record sizes
+        if: always()
+        run: |
+          df -h /
+          nix path-info --closure-size --human-readable .#checks.x86_64-linux.closure
