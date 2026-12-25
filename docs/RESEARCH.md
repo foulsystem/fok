@@ -352,6 +352,26 @@ imported as code; values are copied with a comment naming the source.
 | [SFEIR Institute: kernel hardening for Kubernetes](https://institute.sfeir.com/en/kubernetes-training/hardening-kernel-security-kubernetes/) and [Kubernetes: Linux kernel security constraints](https://kubernetes.io/docs/concepts/security/linux-kernel-security-constraints/) | Articles | `ip_forward` 0 and `rp_filter` 1 in the article are wrong for nodes; Kubernetes recommends seccomp `RuntimeDefault` for every pod, which we set |
 | `CISOfy/lynis` 3.1.7 (in nixpkgs) | Host audit tool, no distribution package database needed | A check in our tests, not a benchmark ([SECURITY](SECURITY.md#checks)) |
 
+## Cost of init_on_free
+
+Measured 2026-12-25 with stress-ng 0.22.02 on our kernel (6.18.70), in a
+virtual machine with 4 processors on a GitHub amd64 runner (AMD EPYC
+9V74). Each load ran 10 seconds on each of four boots with
+`init_on_free=1` and four with `init_on_free=0`, alternating. Medians, in
+operations per second:
+
+| Load | Off | On | Change |
+|---|---|---|---|
+| Memory bandwidth (`--stream 4`) | 1497 | 1501 | +0.2% |
+| Heap grown and shrunk (`--brk 4`) | 112975 | 111469 | -1.3% |
+| Process creation (`--fork 4`) | 6352 | 5954 | -6.3% |
+| Local sockets (`--sock 2`) | 174 | 178 | +2.4% |
+
+No change is larger than the spread between runs of the same load.
+Process creation is the likeliest real cost: three of its four runs
+without the option beat every run with it, and the fourth was the slowest
+of all. Kept. Not measured: bare metal, and network cards at full speed.
+
 ## Disk encryption attack
 
 [Bypassing disk encryption with TPM2 unlock](https://oddlama.org/blog/bypassing-disk-encryption-with-tpm2-unlock/)

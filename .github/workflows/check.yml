@@ -1,4 +1,5 @@
-# Every check of the flake, on amd64 with KVM (docs/BUILD.md#github-actions).
+# Every check of the flake on amd64; on arm64, those that need no virtual
+# machine (docs/BUILD.md#github-actions).
 name: check
 
 on:
@@ -15,8 +16,22 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  amd64:
-    runs-on: ubuntu-24.04
+  check:
+    name: ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            system: x86_64-linux
+            command: nix flake check
+          # No KVM on these runners: nothing that boots a virtual machine.
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            system: aarch64-linux
+            command: nix build --no-link .#checks.aarch64-linux.{closure,closure-refuses-gcc,closure-refuses-nix,closure-refuses-perl,kernel-outputs,scripts}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,14 +57,14 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/nix-cache
-          key: nix-amd64-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: nix-amd64-
+          key: nix-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: nix-${{ matrix.arch }}-
 
       - run: nix develop --command nu scripts/ci.nu import /tmp/nix-cache
 
       # One build at a time: the kernel takes every processor, and the cluster
       # test runs two virtual machines. The limit leaves time to save the cache.
-      - run: nix flake check --print-build-logs --keep-going --max-jobs 1
+      - run: ${{ matrix.command }} --print-build-logs --keep-going --max-jobs 1
         timeout-minutes: 330
 
       - run: nix develop --command nu scripts/ci.nu export /tmp/nix-cache
@@ -59,10 +74,10 @@ jobs:
         if: always()
         with:
           path: /tmp/nix-cache
-          key: nix-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+          key: nix-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Record sizes
         if: always()
         run: |
           df -h /
-          nix path-info --closure-size --human-readable .#checks.x86_64-linux.closure
+          nix path-info --closure-size --human-readable .#checks.${{ matrix.system }}.closure

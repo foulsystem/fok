@@ -15,8 +15,8 @@
 | R9 | No prior art found for Cluster API's kubeadm providers on NixOS: kubeadm's preflight checks, paths and PATH assumptions may fail in ways nobody has reported | `kubeadm init` and `join` pass with the provider's own user data (`tests/cluster.nix`); joining a second control plane node and upgrades are not tested yet; Cluster API end-to-end tests in CI from the first cluster; fixes upstream to nixpkgs |
 | R10 | Writable `/etc`: kubeadm and cloud-init write there, and so can anything running as root. The overlay of D35 is marked experimental in nixpkgs | With D35, the base `/etc` is an image in the verified store and every change sits in the overlay's upper layer, listed by a test; machine replacement (D12) caps the drift at one week |
 | R11 | Weekly bare metal roll: every bare metal node is reinstalled over PXE each week; with etcd on control plane nodes, every roll changes etcd membership | Measure reinstall time on the first servers (M6); roll in batches; etcd snapshots off the node and a tested restore (M8) |
-| R12 | arm64 is developed on but not released: architecture-specific problems show up late | Confirm kernel, Cilium and AppArmor behaviour on amd64 before each release |
-| R13 | Module signing with `kmodigest` and certificates embedded through `rebuildImage` is new in nixpkgs and not wired into NixOS's options; NVIDIA's out-of-tree modules join it later | Wired in `modules/kernel.nix`, behind a test that a module from outside the system is refused (`tests/kernel.nix`, passed on arm64 only so far; amd64 with M1's CI); follow upstream changes |
+| R12 | arm64 is developed on but not released: architecture-specific problems show up late, and CI boots no arm64 machine | Confirm kernel, Cilium and AppArmor behaviour on amd64 before each release |
+| R13 | Module signing with `kmodigest` and certificates embedded through `rebuildImage` is new in nixpkgs and not wired into NixOS's options; NVIDIA's out-of-tree modules join it later | Wired in `modules/kernel.nix`, behind a test that a module from outside the system is refused (`tests/kernel.nix`); follow upstream changes |
 | R14 | Closed 2026-12-12 with lanzaboote (D7); reopened if D7 is rejected | None |
 | R15 | Hardening that breaks the node: a kernel update breaks Cilium's eBPF programs, or one of our sysctls or kernel options breaks Cilium, containerd or a workload (seen on our Fedora CoreOS image: lockdown `confidentiality`, `kptr_restrict`, `bpf_jit_harden`, user namespaces off, `modules_disabled`) | Every value with its source and the reason it is safe (D24); a cluster with Cilium booted in CI on every kernel or hardening change; values known to break listed in [HARDENING](HARDENING.md) with why they are not used |
 | R16 | The PCR 15 protection against a replaced LUKS header depends on our own initrd unit, which nixpkgs does not provide, and on a systemd measurement that fails open | Boot test with a software TPM that replaces the LUKS header and expects a halt (M3); module proposed to nixpkgs |
@@ -83,7 +83,6 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | An EROFS store image identical across two builds | [BUILD](BUILD.md#signing) | M3 |
 | cloud-init `runcmd` scripts run under D41's `noexec` `/var` | [HARDENING](HARDENING.md#executable-mounts) | M2 |
 | The `rp_filter` values after Cilium and systemd have run | [HARDENING](HARDENING.md#reverse-path-filtering) | M2 |
-| `/dev/kvm` on GitHub's arm64 runners | [BUILD](BUILD.md#github-actions) | M1 |
 | `/proc` with `hidepid=invisible` under systemd and cgroups version 2 | [HARDENING](HARDENING.md#proc) | M2 |
 | `fs.protected_regular=2` with kubelet volume directories | [HARDENING](HARDENING.md#sysctls) | M2 |
 | The `io_uring` group from a pod with `hostUsers: false` | [HARDENING](HARDENING.md#sysctls) | M2 |
@@ -91,7 +90,6 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | `kernel-hardening-checker`'s exit code | [HARDENING](HARDENING.md#checks) | M2 |
 | containerd loading its default AppArmor profile once `apparmor_parser` is on its PATH | [SECURITY](SECURITY.md#apparmor) | M2 |
 | An audit watch on a file of the `/etc` overlay; watches kept for tasks with no login session (R25) | [SECURITY](SECURITY.md#audit) | M2 |
-| Memory bandwidth cost of `init_on_free=1` | [HARDENING](HARDENING.md#command-line) | M1 |
 | Cilium's WireGuard strict mode and node encryption; its host firewall with WireGuard and the kube-proxy replacement | [ARCHITECTURE](ARCHITECTURE.md#network) | M4 |
 | OVHcloud's time servers offer no NTS; chrony reaching NTS servers from OVHcloud (TCP 4460), and starting with a wrong hardware clock | [ARCHITECTURE](ARCHITECTURE.md#time) | M4 |
 | Vector's and the node exporter's pods reading the journal, the audit log and `/proc` under AppArmor and `hidepid`; the clusters running the node exporter | [ARCHITECTURE](ARCHITECTURE.md#observability) | M4 |
