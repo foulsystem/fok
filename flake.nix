@@ -1,0 +1,37 @@
+{
+  description = "foulsystem on Kubernetes: a minimal NixOS-based distribution for Kubernetes nodes";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    disko = {
+      url = "github:nix-community/disko/v1.13.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
+  outputs =
+    { nixpkgs, ... }:
+    let
+      inherit (nixpkgs) lib;
+      forAllSystems =
+        f: lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: f nixpkgs.legacyPackages.${system});
+    in
+    {
+      checks = forAllSystems (
+        pkgs:
+        import ./tests/nixpkgs.nix { inherit pkgs; }
+        // {
+          scripts = pkgs.callPackage ./tests/scripts.nix { };
+        }
+      );
+
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShellNoCC {
+          packages = [
+            pkgs.nushell
+            pkgs.nu-lint
+          ];
+        };
+      });
+    };
+}

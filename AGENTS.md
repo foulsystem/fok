@@ -1,7 +1,7 @@
 # Working on fok
 
 fok, foulsystem on Kubernetes, is a minimal NixOS-based Linux distribution for Kubernetes
-nodes. The project is in design: the repository holds documents only.
+nodes. The project is in design, with its first milestone started.
 [README](README.md) says which document to read for which task.
 
 ## Documents

@@ -3,7 +3,7 @@
 foulsystem on Kubernetes: a minimal Linux distribution for Kubernetes nodes only, hardened by default
 to the controls of CIS Level 2, built with NixOS.
 
-Status: design. Nothing is built yet.
+Status: design, and the first milestone started ([ROADMAP](docs/ROADMAP.md)).
 
 - NixOS provides the packages and the system: nixpkgs pinned in a flake,
   every node a store path whose hash names exactly what was tested. Nodes

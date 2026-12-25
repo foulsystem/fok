@@ -1,0 +1,10 @@
+# nu-lint configuration for scripts that follow the nu-coding skill.
+# nu-lint reads only the file in its user configuration directory, so pass
+# this one explicitly: nu-lint --config nu-lint.toml <files>
+
+[rules]
+# Asks for a `try` around every builtin that can fail (`mkdir`, `cp`,
+# `open`, `from json`). An uncaught error already stops a script with the
+# command's own message; wrap a call in `try` only to add context or to
+# recover, as the skill's error rules say.
+catch_builtin_error_try = "off"
