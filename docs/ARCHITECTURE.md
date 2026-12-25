@@ -176,7 +176,7 @@ server:
 module (`nixos/modules/image/repart.nix`): an ESP, the store image and its
 hash tree as two partitions, and the root partition. `seed` is set to our
 own fixed value, so partition identifiers are not those of every other
-NixOS image (`nixos/modules/image/repart-image.nix:176`). On first boot, `systemd-repart` in
+NixOS image (`nixos/modules/image/repart-image.nix:179-181`). On first boot, `systemd-repart` in
 the initrd grows the root and creates the `/var`, `/var/lib/etcd`,
 `/var/tmp`, `/var/log`, `/var/log/audit` and `/home` partitions, with
 the bare metal mount options and `/tmp` as tmpfs, in the remaining space (`boot.initrd.systemd.repart`; ordered before their
@@ -185,7 +185,7 @@ Cloud ([SECURITY](SECURITY.md#disk-encryption)).
 
 The store image and its hash tree for bare metal come from the same
 build: `image.repart.split = true`, with `SplitName=` on the two
-partitions, writes each to its own file (`nixos/modules/image/repart.nix:174-194`).
+partitions, writes each to its own file (`nixos/modules/image/repart.nix:185-193`).
 
 ## Installation
 

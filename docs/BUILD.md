@@ -40,7 +40,7 @@ stable releases, which reach us with the weekly `flake.lock` update.
   (`pkgs/os-specific/linux/kernel/rebuild-image.nix`) embeds the
   certificates of a module tree into the kernel image with
   `scripts/insert-sys-cert`, in space reserved for 10758 certificates
-  (`pkgs/os-specific/linux/kernel/common-config.nix:860-861`). With the system's module tree and
+  (`pkgs/os-specific/linux/kernel/common-config.nix:856-857`). With the system's module tree and
   `module.sig_enforce=1`, the kernel loads only the modules of this exact
   system, and no private key signs them. Our node certificate is embedded
   the same way, for the IPE policy (D40):

@@ -26,9 +26,9 @@ and SCTP, RDS, TIPC ([SECURITY](SECURITY.md#cis-level-2)).
 | Option | Value | Why |
 |---|---|---|
 | `BPF_JIT_ALWAYS_ON` | y | nixpkgs leaves it off (`pkgs/os-specific/linux/kernel/common-config.nix:298`); Cilium needs the JIT anyway, and no interpreter means no interpreter gadgets |
-| `HIBERNATION`, `PROC_KCORE` | n | KSPP. Lockdown `integrity` blocks hibernation; `/proc/kcore` only under `confidentiality`. Off removes the code. `LEGACY_TIOCSTI` is already n in nixpkgs since 6.2 (`pkgs/os-specific/linux/kernel/common-config.nix:1485`) |
+| `HIBERNATION`, `PROC_KCORE` | n | KSPP. Lockdown `integrity` blocks hibernation; `/proc/kcore` only under `confidentiality`. Off removes the code. `LEGACY_TIOCSTI` is already n in nixpkgs since 6.2 (`pkgs/os-specific/linux/kernel/common-config.nix:1482`) |
 | `KEXEC`, `KEXEC_FILE` | n | KSPP. No kdump on nodes: a crashed node is replaced, and its panic log is kept in pstore (D36). Removes `kernel.kexec_load_disabled` with it, so `security.protectKernelImage` is not used |
-| `PSTORE`, `EFI_VARS_PSTORE` | y | nixpkgs' default (`pkgs/os-specific/linux/kernel/common-config.nix:1272-1273`); the panic log of D36 (in EFI variables under OVMF and OVHcloud firmware: to verify, M3, M6) |
+| `PSTORE`, `EFI_VARS_PSTORE` | y | nixpkgs' default (`pkgs/os-specific/linux/kernel/common-config.nix:1277-1278`); the panic log of D36 (in EFI variables under OVMF and OVHcloud firmware: to verify, M3, M6) |
 | `IA32_EMULATION` (amd64), `COMPAT` | n | KSPP. Breaks 32-bit container images (`linux/386`, `linux/arm`): none expected |
 | `INIT_ON_FREE_DEFAULT_ON`, `SLAB_MERGE_DEFAULT=n`, `DEFAULT_MMAP_MIN_ADDR=65536`, `RANDOMIZE_KSTACK_OFFSET_DEFAULT` | | KSPP, same as the cmdline, so that the default is safe |
 | `CGROUP_FAVOR_DYNMODS` | y | Our Fedora CoreOS node image: container starts otherwise serialize on a cgroup lock |
@@ -85,7 +85,7 @@ Every node:
 | `vm.mmap_rnd_bits` | the architecture's maximum: 32 on amd64 | KSPP | NixOS sets it (`nixos/modules/config/sysctl.nix:70-96`); asserted. `vm.mmap_rnd_compat_bits` exists only with `COMPAT`, which is off |
 | `vm.mmap_min_addr` | 65536 | KSPP | |
 | `dev.tty.ldisc_autoload` | 0 | KSPP | No loading of line discipline modules on demand |
-| `dev.tty.legacy_tiocsti` | 0 | KSPP | No keystroke injection into a parent terminal (`TIOCSTI`); nixpkgs builds `LEGACY_TIOCSTI=n` since 6.2 (`pkgs/os-specific/linux/kernel/common-config.nix:1485`) |
+| `dev.tty.legacy_tiocsti` | 0 | KSPP | No keystroke injection into a parent terminal (`TIOCSTI`); nixpkgs builds `LEGACY_TIOCSTI=n` since 6.2 (`pkgs/os-specific/linux/kernel/common-config.nix:1482`) |
 | `fs.protected_fifos`, `fs.protected_regular` | 2 | KSPP | systemd sets 1. With kubelet volume directories: to verify, M2 |
 | `fs.protected_symlinks`, `fs.protected_hardlinks` | 1 | CIS, KSPP | |
 | `fs.suid_dumpable` | 0 | CIS | No core dumps |
@@ -141,7 +141,7 @@ host's `/proc` add it to `supplementalGroups`
 ## Module loading policy
 
 D40, on top of module signatures (D17). IPE is in nixpkgs' kernel from
-6.12 (`SECURITY_IPE`, `pkgs/os-specific/linux/kernel/common-config.nix:822`).
+6.12 (`SECURITY_IPE`, `pkgs/os-specific/linux/kernel/common-config.nix:825`).
 The policy, as chalkos writes it
 (`chalkos-dev/chalkos` `modules/node/base/module-policy.nix:32-38`):
 

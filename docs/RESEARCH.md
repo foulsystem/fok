@@ -79,34 +79,32 @@ distributions below on 2026-12-11, and moved to NixOS without Kairos
 
 ## NixOS
 
-nixpkgs `23fe1d4c` (master, 2026-12-11), unless a line names
-`nixos-26.11`, the branch we pin (read at `4d32be5e` on 2026-12-11 and
-`ff8c1669a` on 2026-12-12). Line numbers
-from master: to re-check on `nixos-26.11`, M1. What we use and where it
-is:
+nixpkgs `nixos-26.11` `a70507a5` (2026-12-23), the commit `flake.lock`
+pinned when every line cited in these documents was last checked,
+2026-12-25. What we use and where it is:
 
 | Need | nixpkgs | Note |
 |---|---|---|
 | Minimal, immutable node | `nixos/modules/profiles/minimal.nix`, `profiles/image-based-appliance.nix` (`nix.enable = false`, `system.switch.enable = false`) | |
-| No Perl at boot | `nixos/modules/profiles/perlless.nix` (`nixos-26.11`): `system.etc.overlay.enable`, `services.userborn.enable`, `system.forbiddenDependenciesRegexes = [ "perl" ]` | D35. Tested by `nixosTests.activation-perlless` |
+| No Perl at boot | `nixos/modules/profiles/perlless.nix`: `system.etc.overlay.enable`, `services.userborn.enable`, `system.forbiddenDependenciesRegexes = [ "perl" ]` | D35. Tested by `nixosTests.activation-perlless` |
 | `/etc` as an overlay | `system.etc.overlay` (`nixos/modules/system/etc/etc.nix:98-121`), `mutable` defaults to `true` (`:110-112`) | marked experimental (`:105`); used through the profile (D35) |
 | Users without Perl | `services.userborn` (`nixos/modules/services/system/userborn.nix:101,226`), mutable users kept | tested by `nixosTests.userborn-mutable-users` |
 | Closure guard | `system.forbiddenDependenciesRegexes` (`nixos/modules/system/activation/top-level.nix:359-368`) | build fails if a forbidden store path is in the closure |
 | Release in `/etc/os-release` | `system.image.id`, `system.image.version` (`nixos/modules/misc/version.nix`) → `IMAGE_ID`, `IMAGE_VERSION` | |
 | cloud-init | `nixos/modules/services/system/cloud-init.nix`, upstream cloud-init with a `nixos` distribution class (`pkgs/by-name/cl/cloud-init/0001-add-nixos-support.patch`) | default modules include `write-files`, `users-groups`, `bootcmd`, `runcmd`, `disk_setup`, `mounts`; network rendered for systemd-networkd (`cloud-init.nix:122-123`) |
-| Kubernetes | `pkgs/by-name/ku/kubernetes/package.nix` (1.37.3 on master, 1.37.2 on `nixos-26.11`), builds `cmd/kubeadm` | the NixOS Kubernetes module (`services.kubernetes`) has its own PKI and no kubeadm path: not used |
+| Kubernetes | `pkgs/by-name/ku/kubernetes/package.nix` (1.37.2), builds `cmd/kubeadm` | the NixOS Kubernetes module (`services.kubernetes`) has its own PKI and no kubeadm path: not used |
 | containerd | `virtualisation.containerd` | |
 | RAID, LUKS, TPM | `boot.swraid` (`nixos/modules/tasks/swraid.nix`), `nixos/modules/system/boot/luksroot.nix` (TPM token in the initrd, `:366`), `systemd-cryptenroll` | |
 | Unlock without a TPM | `nixos/modules/system/boot/clevis.nix` (Tang) | later option |
-| Disk images | `nixos/modules/image/repart.nix`, `boot.initrd.systemd.repart`; `split` writes partitions to their own files (`:174-194`), `seed` fixes partition identifiers (`repart-image.nix:176`) | virtual machines; the bare metal store image |
+| Disk images | `nixos/modules/image/repart.nix`, `boot.initrd.systemd.repart`; `split` writes partitions to their own files (`:185-193`), `seed` fixes partition identifiers (`repart-image.nix:179-181`) | virtual machines; the bare metal store image |
 | Network boot | `nixos/modules/installer/netboot/` | the installer |
 | Audit | `nixos/modules/security/auditd.nix`: freeform `security.auditd.settings`, plugins | |
 | AppArmor | `nixos/modules/security/apparmor.nix`: `policies`, `killUnconfinedConfinables` | few profiles shipped; nothing in the containerd module or package |
-| Kernel module signing | `pkgs/os-specific/linux/kernel/common-config.nix:847-861` (`MODULE_SIG`, empty `MODULE_SIG_KEY`), `common-flags.nix:28-33` (`kmodigest` signs each module with a deterministic certificate), `rebuild-image.nix` (`insert-sys-cert` embeds them) | not wired into NixOS options (R13) |
+| Kernel module signing | `pkgs/os-specific/linux/kernel/common-config.nix:843-857` (`MODULE_SIG`, empty `MODULE_SIG_KEY`), `common-flags.nix:28-33` (`kmodigest` signs each module with a deterministic certificate), `rebuild-image.nix` (`insert-sys-cert` embeds them) | not wired into NixOS options (R13) |
 | Compiler hardening | `pkgs/build-support/bintools-wrapper/default.nix:47-60`: `bindnow`, `fortify3`, `stackclashprotection`, `stackprotector`, `relro`, `zerocallusedregs` | on by default |
 | Minimal container images | `dockerTools.buildLayeredImage`, `nix2container` | for later |
 | Advisories | NixOS security tracker (`NixOS/nix-security-tracker` `3147cec5`, `tracker.security.nixos.org`): advisories linked to nixpkgs packages, a feed per package, an API | D22 |
-| Channel gate | `NixOS/infra` `c8df449`, `channels.nix:42-46`; nixpkgs `nixos/release-combined.nix:71-150` | the tests a channel waits for; ours are not among them (R24) |
+| Channel gate | `NixOS/infra` `c8df449`, `channels.nix:42-46`; nixpkgs `nixos/release-combined.nix:71-203` | the tests a channel waits for; ours are not among them (R24) |
 
 - **Not a standard file layout**: no `/usr`, no package database. Tools
   that query rpm or dpkg, or edit `/etc` files in place, do not apply.
@@ -467,7 +465,8 @@ on NixOS's activation scripts.
   `docs/how-it-works/node/security.md`);
   `chalkos-dev/chalkos-k8s` `2f45d8a` (`README.md`,
   `modules/k8s/releases.nix`, `containerd.nix`).
-- `NixOS/nixpkgs` `23fe1d4c`: `nixos/modules/profiles/`,
+- `NixOS/nixpkgs` `23fe1d4c` (master), checked again on 2026-12-25 on
+  `nixos-26.11` `a70507a5`: `nixos/modules/profiles/`,
   `nixos/modules/system/boot/` (`luksroot.nix`, `clevis.nix`, `uki.nix`),
   `nixos/modules/system/etc/etc.nix`,
   `nixos/modules/services/system/cloud-init.nix`,
