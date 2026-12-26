@@ -80,6 +80,11 @@ in
         failed = machine.succeed("systemctl --failed --no-legend --plain").strip()
         assert failed == "", failed
 
+    with subtest("the security modules are those of `lsm=`, in its order"):
+        # The kernel adds lockdown, capabilities and IMA by itself.
+        lsm = machine.succeed("cat /sys/kernel/security/lsm")
+        assert lsm == "lockdown,capability,ipe,landlock,yama,apparmor,bpf,ima", lsm
+
     with subtest("a module of the system loads"):
         machine.succeed("modprobe wireguard")
 

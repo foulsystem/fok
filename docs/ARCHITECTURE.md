@@ -52,6 +52,8 @@ tree and the signed ESP content (D26). Shared modules, in `modules/`:
   release tag (M5), read back as `IMAGE_ID` and `IMAGE_VERSION` in
   `/etc/os-release`. `ID` stays `nixos`, so tools still recognise the
   distribution underneath.
+- `hardening.nix`: the sysctls, the `io_uring` group, IPE in `lsm=`
+  ([HARDENING](HARDENING.md#sysctls)).
 - `kernel.nix`: our kernel, its options, cmdline and module certificates
   ([HARDENING](HARDENING.md#kernel-options)).
 - `kubernetes.nix`: containerd, runc, `kubelet`, `kubeadm`,
