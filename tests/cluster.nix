@@ -105,6 +105,32 @@ let
     cat /tmp/lynis-report.dat
   '';
 
+  # Q10, once and not merged: Ubuntu's CIS profile as OpenSCAP judges a node,
+  # first as it is, then with the file that says the system is Ubuntu. Prints
+  # how many rules got each result, what OpenSCAP warns of, and the whole
+  # report compressed, for it to be read out of the log.
+  openscap = import ./openscap.nix { inherit pkgs; };
+  lsbRelease = pkgs.writeText "lsb-release" ''
+    DISTRIB_ID=Ubuntu
+    DISTRIB_CODENAME=resolute
+  '';
+  oscap = pkgs.writeShellScript "oscap" ''
+    PATH=${tools}/bin:${pkgs.xz}/bin:$PATH
+    cd /tmp
+    if [ "$1" = ubuntu ]; then
+      exec unshare --mount -- sh -c 'mount --bind ${lsbRelease} /etc/lsb-release && exec "$0" as-ubuntu' "$0"
+    fi
+    ${openscap.openscap}/bin/oscap xccdf eval \
+      --profile xccdf_org.ssgproject.content_profile_cis_level2_server \
+      --results-arf arf.xml ${openscap.content}/ssg-ubuntu2604-ds.xml > rules 2> warnings
+    echo "Q10 $1: oscap exits $?"
+    tr -d '\r' < rules | grep '^Result' | sort | uniq -c | sed "s/^/Q10 $1 rules: /"
+    sort warnings | uniq -c | sort -rn | sed "s/^/Q10 $1 warning: /"
+    if [ "$1" = as-ubuntu ]; then
+      xz -c arf.xml | base64 -w 120 | sed 's/^/Q10 arf: /'
+    fi
+  '';
+
   node = name: {
     imports = [
       fromImage.module
@@ -119,6 +145,7 @@ let
       kubeBench
       lynis
       tools
+      oscap
     ];
     networking.interfaces.eth1.ipv4.addresses = lib.mkForce [
       {
@@ -239,6 +266,10 @@ in
             report(worker, "kube-bench-worker.json", "${kubeBench} node"),
         ]
         lynis = report(worker, "lynis-report.dat", "${lynis}")
+
+    with subtest("Q10: OpenSCAP with Ubuntu's CIS profile"):
+        for system in ["unchanged", "ubuntu"]:
+            print(worker.succeed(f"${oscap} {system}", timeout=SLOW))
 
     with subtest("the checkers find what their lists say"):
         results = [
