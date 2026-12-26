@@ -106,7 +106,6 @@ let
     OCFS2_FS = [ "OCFS2_" ];
     UBIFS_FS = [ "UBIFS_FS_" ];
     UDF_FS = [ ];
-    VXFS_FS = [ ];
   }
   // lib.optionalAttrs isAarch64 {
     COMPAT = [
@@ -134,7 +133,7 @@ let
   };
 in
 {
-  boot.kernelPackages = pkgs.linuxPackages_6_18;
+  boot.kernelPackages = pkgs.linuxPackages_7_3;
 
   boot.kernelPatches = [
     {

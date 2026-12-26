@@ -354,9 +354,9 @@ imported as code; values are copied with a comment naming the source.
 
 ## Cost of init_on_free
 
-Measured 2026-12-25 with stress-ng 0.22.02 on our kernel (6.18.70), in a
-virtual machine with 4 processors on a GitHub amd64 runner (AMD EPYC
-9V74). Each load ran 10 seconds on each of four boots with
+Measured 2026-12-25 with stress-ng 0.22.02 on our kernel of that day
+(6.18.70), in a virtual machine with 4 processors on a GitHub amd64 runner
+(AMD EPYC 9V74). Each load ran 10 seconds on each of four boots with
 `init_on_free=1` and four with `init_on_free=0`, alternating. Medians, in
 operations per second:
 
@@ -370,7 +370,8 @@ operations per second:
 No change is larger than the spread between runs of the same load.
 Process creation is the likeliest real cost: three of its four runs
 without the option beat every run with it, and the fourth was the slowest
-of all. Kept. Not measured: bare metal, and network cards at full speed.
+of all. Kept. Not measured: bare metal, network cards at full speed, and
+the 7.3 series we build since 2026-12-26.
 
 ## Disk encryption attack
 
