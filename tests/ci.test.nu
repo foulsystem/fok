@@ -32,6 +32,12 @@ def "a platform that boots nothing only builds" []: nothing -> nothing {
 }
 
 @test
+def "a platform that boots nothing checks the kernel" []: nothing -> nothing {
+    let jobs = platform-jobs $ARM64 {kernel-hardening: /nix/store/a.drv} | each {|job| $"($job.kind) ($job.name)" }
+    assert equal $jobs ["test closure"]
+}
+
+@test
 def "a key changes with a derivation of its own job only" []: nothing -> nothing {
     let before = platform-jobs $AMD64 $DERIVATIONS | get key
     let after = platform-jobs $AMD64 ($DERIVATIONS | update closure-refuses-gcc /nix/store/f.drv)

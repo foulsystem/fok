@@ -21,6 +21,8 @@ export def job-of [
         "format" | "scripts" => {kind: fast name: fast}
         "kernel-outputs" => {kind: build name: kernel}
         "bootstrap-data" | "kubernetes-outputs" => {kind: build name: kubernetes}
+        # What tests the system without booting it.
+        "kernel-hardening" => {kind: test name: closure}
         _ if ($check starts-with "closure") => {kind: test name: closure}
         _ if ($check starts-with "nixpkgs-") => {kind: test name: nixpkgs}
         _ => {kind: test name: $check}

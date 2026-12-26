@@ -1,5 +1,6 @@
-# The node system builds, and stops building once it contains an interpreter,
-# a compiler or a package manager it must not have.
+# The node system builds, stops building once it contains an interpreter, a
+# compiler or a package manager it must not have, and its kernel fails no
+# other check than the listed ones.
 { pkgs }:
 
 let
@@ -45,6 +46,30 @@ in
   # runs (docs/BUILD.md#github-actions).
   kernel-outputs = keep "kernel-outputs" [ (node [ ]).boot.kernelPackages.kernel ];
   kubernetes-outputs = keep "kubernetes-outputs" ([ kubernetes.package ] ++ kubernetes.images);
+
+  # The kernel's configuration and the system's command line, as
+  # kernel-hardening-checker judges them (docs/HARDENING.md#checks). The
+  # sysctls are those of a running node: tests/cluster.nix.
+  kernel-hardening =
+    let
+      config = node [ ];
+      inherit (config.boot.kernelPackages) kernel;
+    in
+    pkgs.runCommand "kernel-hardening"
+      {
+        nativeBuildInputs = [
+          pkgs.kernel-hardening-checker
+          pkgs.nushell
+        ];
+        commandLine = toString config.boot.kernelParams;
+        passAsFile = [ "commandLine" ];
+      }
+      ''
+        kernel-hardening-checker -m json -l $commandLinePath \
+          -c ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build/.config > report.json
+        nu ${../scripts/checkers.nu} kernel ${./checkers/kernel.toml} report.json
+        touch $out
+      '';
 }
 // lib.mapAttrs' (name: package: lib.nameValuePair "closure-refuses-${name}" (refuses package)) {
   inherit (pkgs) gcc nix perl;
