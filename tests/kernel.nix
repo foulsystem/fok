@@ -1,6 +1,6 @@
 # The node boots our kernel, which loads the modules of its own system and no
 # other (D17).
-{ lib, pkgs, ... }:
+{ lib, ... }:
 
 let
   stray =

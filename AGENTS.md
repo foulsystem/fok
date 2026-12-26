@@ -26,6 +26,11 @@ every link and anchor resolves, every "to verify" it adds has a RISKS
 row whose "Marked in" links its section, and every mark it removes has
 its row removed.
 
+## Nix code
+
+Every `.nix` file passes the flake's check `nix` (D47). Before a commit,
+run the two commands of [BUILD](docs/BUILD.md#nix-code).
+
 ## Scripts
 
 Every script is Nushell (D33). Before writing or reviewing a `.nu` file,
