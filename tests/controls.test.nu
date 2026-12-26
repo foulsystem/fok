@@ -5,31 +5,31 @@ use std/testing *
 use ../scripts/controls.nu [cis-controls problems rows]
 
 const TESTS = [tests/kernel.nix]
-const OPEN = {control: "1.1" title: "A control" status: open how: "" tests: []}
-const DONE = {control: "1.2" title: "Another" status: implemented how: "Not built" tests: [tests/kernel.nix]}
+const OPEN = {control: "1.1" status: open how: "" tests: []}
+const DONE = {control: "1.2" status: implemented how: "Not built" tests: [tests/kernel.nix]}
 
 @test
 def "the tables of a document are read without their headers" []: nothing -> nothing {
     let document = [
         "# Controls"
         ""
-        "| Control | Title | Status | How, or why not | Test |"
-        "|---|---|---|---|---|"
-        "| 1.1 | A control | open | | |"
-        "| 1.2 | Another | implemented | Not built | tests/kernel.nix |"
+        "| Control | Status | How, or why not | Test |"
+        "|---|---|---|---|"
+        "| 1.1 | open | | |"
+        "| 1.2 | implemented | Not built | tests/kernel.nix |"
     ] | str join "\n"
     assert equal ($document | rows) [$OPEN $DONE]
 }
 
 @test
 def "a row names several tests" []: nothing -> nothing {
-    let tests = "| 1.1 | A control | adapted | Off | tests/kernel.nix, tests/node.nix |" | rows | get tests
+    let tests = "| 1.1 | adapted | Off | tests/kernel.nix, tests/node.nix |" | rows | get tests
     assert equal $tests [[tests/kernel.nix tests/node.nix]]
 }
 
 @test
 def "a row with a cell too few is an error" []: nothing -> nothing {
-    assert error { "| 1.1 | A control | open | |" | rows }
+    assert error { "| 1.1 | open | |" | rows }
 }
 
 @test
