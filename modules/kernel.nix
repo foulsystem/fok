@@ -159,7 +159,10 @@ in
     "panic=10"
     "boot.panic_on_fail"
   ]
-  ++ lib.optional isx86_64 "vsyscall=none";
+  ++ lib.optionals isx86_64 [
+    "vsyscall=none"
+    "tsx=off"
+  ];
   networking.enableIPv6 = false;
 
   # NixOS takes the image of the kernel package, which knows no certificate.

@@ -117,15 +117,15 @@ hardening, banners and GDM: 90 controls.
 | 1.3.1.4 | open | | |
 | 1.4.1 | open | | |
 | 1.4.2 | open | | |
-| 1.5.1 | open | | |
-| 1.5.2 | open | | |
-| 1.5.3 | open | | |
-| 1.5.4 | open | | |
-| 1.5.5 | open | | |
+| 1.5.1 | implemented | `fs.protected_hardlinks` is 1 | tests/cluster.nix |
+| 1.5.2 | implemented | `fs.protected_symlinks` is 1 | tests/cluster.nix |
+| 1.5.3 | adapted | `kernel.yama.ptrace_scope` is 2, where ComplianceAsCode's rule sets 1: attaching to a process takes `CAP_SYS_PTRACE` | tests/cluster.nix |
+| 1.5.4 | implemented | `fs.suid_dumpable` is 0 | tests/cluster.nix |
+| 1.5.5 | implemented | `kernel.dmesg_restrict` is 1 | tests/cluster.nix |
 | 1.5.6 | open | | |
 | 1.5.7 | open | | |
-| 1.5.8 | open | | |
-| 1.5.9 | open | | |
+| 1.5.8 | adapted | `kernel.kptr_restrict` is 2, where ComplianceAsCode's rule sets 1: kernel addresses are hidden from root too | tests/cluster.nix |
+| 1.5.9 | implemented | `kernel.randomize_va_space` is 2 | tests/cluster.nix |
 | 1.5.10 | open | | |
 | 1.5.11 | open | | |
 | 1.5.12 | open | | |
@@ -217,24 +217,24 @@ Network devices, network kernel modules and network sysctls: 37 controls.
 | 3.2.5 | open | | |
 | 3.2.6 | open | | |
 | 3.2.7 | open | | |
-| 3.3.1.1 | open | | |
-| 3.3.1.2 | open | | |
-| 3.3.1.3 | open | | |
-| 3.3.1.4 | open | | |
-| 3.3.1.5 | open | | |
-| 3.3.1.6 | open | | |
-| 3.3.1.7 | open | | |
-| 3.3.1.8 | open | | |
-| 3.3.1.9 | open | | |
-| 3.3.1.10 | open | | |
-| 3.3.1.11 | open | | |
+| 3.3.1.1 | waived | Forwarding stays on: the node routes the traffic of its pods, and kubeadm refuses to start without it |  |
+| 3.3.1.2 | waived | Forwarding stays on: the node routes the traffic of its pods, and kubeadm refuses to start without it |  |
+| 3.3.1.3 | waived | Forwarding stays on: the node routes the traffic of its pods, and kubeadm refuses to start without it |  |
+| 3.3.1.4 | implemented | `net.ipv4.conf.all.send_redirects` is 0, as on every interface | tests/cluster.nix |
+| 3.3.1.5 | implemented | `net.ipv4.conf.default.send_redirects` is 0, as on every interface | tests/cluster.nix |
+| 3.3.1.6 | implemented | `net.ipv4.icmp_ignore_bogus_error_responses` is 1 | tests/cluster.nix |
+| 3.3.1.7 | implemented | `net.ipv4.icmp_echo_ignore_broadcasts` is 1 | tests/cluster.nix |
+| 3.3.1.8 | implemented | `net.ipv4.conf.all.accept_redirects` is 0, as on every interface | tests/cluster.nix |
+| 3.3.1.9 | implemented | `net.ipv4.conf.default.accept_redirects` is 0, as on every interface | tests/cluster.nix |
+| 3.3.1.10 | implemented | `net.ipv4.conf.all.secure_redirects` is 0, as on every interface | tests/cluster.nix |
+| 3.3.1.11 | implemented | `net.ipv4.conf.default.secure_redirects` is 0, as on every interface | tests/cluster.nix |
 | 3.3.1.12 | open | | |
 | 3.3.1.13 | open | | |
-| 3.3.1.14 | open | | |
-| 3.3.1.15 | open | | |
-| 3.3.1.16 | open | | |
-| 3.3.1.17 | open | | |
-| 3.3.1.18 | open | | |
+| 3.3.1.14 | implemented | `net.ipv4.conf.all.accept_source_route` is 0, as on every interface | tests/cluster.nix |
+| 3.3.1.15 | implemented | `net.ipv4.conf.default.accept_source_route` is 0, as on every interface | tests/cluster.nix |
+| 3.3.1.16 | implemented | `net.ipv4.conf.all.log_martians` is 1, as on every interface | tests/cluster.nix |
+| 3.3.1.17 | implemented | `net.ipv4.conf.default.log_martians` is 1, as on every interface | tests/cluster.nix |
+| 3.3.1.18 | implemented | `net.ipv4.tcp_syncookies` is 1 | tests/cluster.nix |
 | 3.3.1.19 | open | | |
 | 3.3.2.1 | adapted | IPv6 is off (D15): the kernel has no `net.ipv6` sysctl to set | tests/kernel.nix |
 | 3.3.2.2 | adapted | IPv6 is off (D15): the kernel has no `net.ipv6` sysctl to set | tests/kernel.nix |
@@ -535,7 +535,7 @@ Access to system files, users and groups: 24 controls.
 | V-268158 | open | | |
 | V-268159 | open | | |
 | V-268160 | open | | |
-| V-268161 | open | | |
+| V-268161 | implemented | `kernel.randomize_va_space` is 2 | tests/cluster.nix |
 | V-268163 | open | | |
 | V-268164 | open | | |
 | V-268165 | open | | |

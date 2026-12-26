@@ -105,6 +105,18 @@ let
     cat /tmp/lynis-report.dat
   '';
 
+  # What a system sets, as NixOS writes it for systemd-sysctl
+  # (nixos/modules/config/sysctl.nix).
+  sysctls =
+    config:
+    pkgs.writeText "sysctls.json" (
+      builtins.toJSON (
+        lib.mapAttrs (_: value: if value == false then "0" else toString value) (
+          lib.filterAttrs (_: value: value != null) config.boot.kernel.sysctl
+        )
+      )
+    );
+
   node = name: {
     imports = [
       fromImage.module
@@ -141,6 +153,8 @@ in
   nodes = lib.mapAttrs (name: _: node name) addresses;
 
   testScript = { nodes, ... }: ''
+    import fnmatch
+    import json
     import subprocess
     from datetime import timedelta
 
@@ -250,5 +264,26 @@ in
             ]
         ]
         assert results == [0, 0, 0], results
+
+    with subtest("the worker has the sysctls the system sets"):
+        with open(sysctls) as file:
+            found = {
+                key: value
+                for key, _, value in (line.partition(" = ") for line in file.read().splitlines())
+            }
+        with open("${sysctls nodes.worker}") as file:
+            wanted = json.load(file)
+        for name, value in wanted.items():
+            # A name can be a pattern, of every interface.
+            values = {key: found[key] for key in fnmatch.filter(found, name)}
+            if name.startswith("net.ipv6."):
+                # IPv6 is off (D15): NixOS sets keys that do not exist.
+                assert values == {}, values
+                continue
+            assert values != {}, name
+            # NixOS sets the first field of `kernel.printk`, which has four.
+            fields = value.split()
+            wrong = {key: got for key, got in values.items() if got.split()[: len(fields)] != fields}
+            assert wrong == {}, (name, value, wrong)
   '';
 }

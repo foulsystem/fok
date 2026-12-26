@@ -14,10 +14,11 @@ controls (Secure Boot, disk encryption, AppArmor, CIS, audit):
 Values known to break a node are listed with the reason they are not
 used (risk R15). When adding a value, name its source in the table.
 
-Built so far: the kernel options, the command line but for the rows of M2,
-M3 and M6, the sysctls kubelet requires, and the [checks](#checks), whose
-lists hold what is not hardened yet. The mounts, services and sysctls
-below come with M2, IPE with M3.
+Built so far: the kernel options, the command line but for the rows of M3
+and M6, the sysctls but for `rp_filter`, IPE in `lsm=` without a policy,
+and the [checks](#checks), whose lists hold what is not hardened yet.
+`rp_filter`, the options of `/proc`, the mounts and the services below
+come with M2, IPE's policy with M3.
 
 ## Kernel options
 
@@ -60,8 +61,9 @@ or iPXE passes another one: [ARCHITECTURE](ARCHITECTURE.md#boot).
 | `ipv6.disable=1` | D15 | |
 | `init_on_free=1 page_alloc.shuffle=1 slab_nomerge randomize_kstack_offset=on` | KSPP | `init_on_alloc` is nixpkgs' default. Cost of `init_on_free`: [RESEARCH](RESEARCH.md#cost-of-init_on_free) |
 | `vsyscall=none` (amd64) | KSPP | |
+| `tsx=off` (amd64) | kernel-hardening-checker | nixpkgs builds `X86_INTEL_TSX_MODE_AUTO` (`pkgs/os-specific/linux/kernel/common-config.nix:1613-1614`), which leaves Intel's transactional memory on where the processor is not known to be vulnerable. No workload is expected to need it |
 | `debugfs=off`, `hash_pointers=always` | KSPP | Cilium runs without debugfs (`tests/cluster.nix`) |
-| `lsm=` with AppArmor and IPE | D5, D40 | Written by NixOS from `security.lsm`, which `security.apparmor` fills; the exact list asserted on the built system. Lockdown is an early security module, active whatever this list |
+| `lsm=ipe,landlock,yama,apparmor,bpf` | D5, D40 | Written by NixOS from `security.lsm`, which `security.apparmor` and `modules/hardening.nix` fill (`nixos/modules/security/default.nix:11-45`); the list the kernel reports is asserted (`tests/kernel.nix`). Lockdown is an early security module, active whatever this list. IPE allows everything until it has a policy (Linux 7.3.10 `security/ipe/eval.c:332-336`) |
 | `usrhash=<root hash>`, `systemd.verity_usr_data=`, `systemd.verity_usr_hash=`, `systemd.verity_usr_options=panic-on-corruption` | D26, D36 | nixpkgs adds the hash when it builds the unified kernel image from the store image ([SECURITY](SECURITY.md#store-integrity)); the device paths on bare metal only |
 | `proc_mem.force_override=ptrace` | KSPP asks `never` | `ptrace` keeps debuggers working in debug containers |
 | `boot.panic_on_fail` | D36 | A failure in the initrd panics, so `panic=10` reboots the machine |
@@ -69,6 +71,19 @@ or iPXE passes another one: [ARCHITECTURE](ARCHITECTURE.md#boot).
 | `panic=10` | D36 | Applies in the initrd too, before sysctls do. Same value as kubelet's `kernel.panic` |
 | `efi=disable_early_pci_dma iommu=force iommu.strict=1 iommu.passthrough=0 intel_iommu=on amd_iommu=force_isolation` | DMA from a device only where the IOMMU allows it, from the first instruction | Bare metal only (OVHcloud's virtual machines have no virtual IOMMU). Strict mode slows fast network cards: measured on a 25 Gb/s card before adopting (to verify, M6) |
 | `mitigations=auto` (default), SMT on | | `nosmt` halves the threads; revisit for untrusted multi-tenant workloads |
+
+Not set, though kernel-hardening-checker asks:
+
+- `bdev_allow_write_mounted=0`, and `BLK_DEV_WRITE_MOUNTED=n` with it:
+  no process could open a mounted block device for writing (Linux 7.3.10
+  `block/bdev.c:907-917`). `resize2fs` does, even to grow a mounted
+  filesystem (e2fsprogs 1.47.4 `resize/main.c:259,370`), and it is what
+  the kubelet runs to grow an ext4 volume (Kubernetes v1.36.8
+  `staging/src/k8s.io/mount-utils/resizefs_linux.go:71`). Run on our
+  kernel with the argument: "Device or resource busy while opening
+  /dev/vda".
+- `pti=on`, `rodata=full`, `cfi=kcfi`: each with its reason in
+  `tests/checkers/kernel.toml`.
 
 ## sysctls
 
@@ -82,13 +97,13 @@ Every node:
 | `kernel.kptr_restrict` | 2 | KSPP (STIG and nixpkgs: 1) | Root's tools (bpftool, perf, Tetragon) lose kernel symbols |
 | `kernel.dmesg_restrict` | 1 | CIS, KSPP | |
 | `kernel.yama.ptrace_scope` | 2 | KSPP asks 3 | 3 forbids root too, permanently: no debugger in debug containers, no CRIU |
-| `kernel.io_uring_disabled`, `kernel.io_uring_group` | 1, the number of an `io_uring` group fixed in our system | kernel-hardening-checker asks 2 | Q6: only members of that group (or `CAP_SYS_ADMIN`) create io_uring instances; a pod that needs it (PostgreSQL's `io_method=io_uring`) adds the group to `securityContext.supplementalGroups`. With `hostUsers: false` the group must map into the pod's user namespace: to verify, M2 |
+| `kernel.io_uring_disabled`, `kernel.io_uring_group` | 1, 390: our `io_uring` group | kernel-hardening-checker asks 2 | Q6: only members of that group (or `CAP_SYS_ADMIN`) create io_uring instances; a pod that needs it (PostgreSQL's `io_method=io_uring`) adds 390 to `securityContext.supplementalGroups`. The kernel reads the group in the initial user namespace (Linux 7.3.10 `io_uring/io_uring.c:3224-3244`), so with `hostUsers: false` it must map into the pod's: to verify, M2. nixpkgs keeps the numbers below 400 for fixed groups, and its own end at 327 (`nixos/modules/misc/ids.nix`) |
 | `kernel.perf_event_paranoid` | 3 | KSPP | Privileged agents (Cilium, Hubble) unaffected |
 | `kernel.sysrq` | 0 | kernel-hardening-checker | systemd's default is 16 |
 | `kernel.warn_limit` | 100 | kernel-hardening-checker | KSPP's 1 would let one driver warning reboot a node. `oops_limit` is left alone: `panic_on_oops=1` already panics on the first oops |
 | `kernel.panic` 10, `kernel.panic_on_oops` 1, `vm.overcommit_memory` 1, `vm.panic_on_oom` 0, `kernel.keys.root_maxkeys` 1000000, `kernel.keys.root_maxbytes` 25000000 | exact | kubelet `protectKernelDefaults` (CIS Kubernetes) | kubelet refuses to start with other values (`pkg/kubelet/cm/container_manager_linux.go:497-504`) |
-| `vm.unprivileged_userfaultfd` | 0 | KSPP | Kernel default; asserted |
-| `vm.mmap_rnd_bits` | the architecture's maximum: 32 on amd64 | KSPP | NixOS sets it (`nixos/modules/config/sysctl.nix:70-96`); asserted. `vm.mmap_rnd_compat_bits` exists only with `COMPAT`, which is off |
+| `vm.unprivileged_userfaultfd` | 0 | KSPP | Kernel default |
+| `vm.mmap_rnd_bits` | the architecture's maximum: 32 on amd64, 33 on arm64 | KSPP | NixOS sets it (`nixos/modules/config/sysctl.nix:70-96`). `vm.mmap_rnd_compat_bits` exists only with `COMPAT`, which is off |
 | `vm.mmap_min_addr` | 65536 | KSPP | |
 | `dev.tty.ldisc_autoload` | 0 | KSPP | No loading of line discipline modules on demand |
 | `dev.tty.legacy_tiocsti` | 0 | KSPP | No keystroke injection into a parent terminal (`TIOCSTI`); nixpkgs builds `LEGACY_TIOCSTI=n` since 6.2 (`pkgs/os-specific/linux/kernel/common-config.nix:1482`) |
@@ -99,13 +114,18 @@ Every node:
 | `user.max_user_namespaces` | default | | 0 breaks pods with `hostUsers: false`. containerd's default seccomp profile allows `unshare` and `clone` of namespaces only with `CAP_SYS_ADMIN`, and kubelet `seccompDefault: true` applies it to every pod |
 | `kernel.modules_disabled` | 0 | | Cilium and containerd make the kernel load modules after boot (`vxlan`, `cls_bpf`, `xt_*`, `overlay`); `security.lockKernelModules` locks before Cilium runs. Integrity comes from signatures (D17). Lock later, once those are built in, behind a Cilium test |
 | `net.ipv4.ip_forward` | 1 | kubeadm preflight | CIS waiver |
-| `accept_redirects`, `secure_redirects`, `send_redirects`, `accept_source_route` 0; `log_martians`, `icmp_echo_ignore_broadcasts`, `icmp_ignore_bogus_error_responses`, `tcp_syncookies` 1 | | CIS | |
+| `net.ipv4.conf.*`: `accept_redirects`, `secure_redirects`, `send_redirects`, `accept_source_route` 0; `log_martians` 1 | every interface | CIS, which asks for `all` and `default` | An interface that exists before systemd-sysctl runs keeps the kernel's values whatever `default` says, and the kernel sends redirects when either `all` or the interface says so. systemd applies a pattern to each interface, as it appears (`rules.d/99-systemd.rules.in:68-69`, v262.2) |
+| `net.ipv4.icmp_echo_ignore_broadcasts`, `net.ipv4.icmp_ignore_bogus_error_responses`, `net.ipv4.tcp_syncookies` | 1 | CIS | Kernel defaults |
 | `rp_filter` | per interface (below) | | |
 
 Not set, though some of our sources do: `drop_gratuitous_arp` (breaks
 address failover and Cilium's L2 announcements), `tcp_sack=0`
 (throughput), `bpf_jit_enable=0` (Cilium), `ip_forward=0` (Kubernetes),
 `kernel.kexec_load_disabled` (no kexec in the kernel).
+
+The values are in `modules/hardening.nix`, kubelet's in
+`modules/kubernetes.nix`. The cluster test reads every sysctl the system
+sets back from the worker, once Cilium runs (`tests/cluster.nix`).
 
 ## Reverse path filtering
 
@@ -181,7 +201,8 @@ op=KMODULE dmverity_roothash=sha256:<usrhash> action=ALLOW
   the policy loads everywhere, virtual machines included (to verify, M3).
   The price: the kernel would also accept a module signed with our node
   key; the policy still refuses it by origin.
-- To verify, M2 for `lsm=`, M3 for the rest: IPE next to AppArmor in `lsm=`;
+- IPE is already in `lsm=`, next to AppArmor, without a policy
+  ([Command line](#command-line)). To verify, M3:
   who can switch IPE to permissive (`CAP_MAC_ADMIN`) under
   `lockdown=integrity`, and the audit record that shows it; modules
   loaded as files (`finit_module` with in-kernel decompression of
@@ -242,13 +263,14 @@ architectures it fails on: `open`, neither fixed nor waived yet, or
 longer fails, breaks the build. `scripts/checkers.nu` compares the two
 from the checker's JSON, since the checker exits 0 whatever it finds
 (`kernel_hardening_checker/__init__.py:497-498`, `:510-511`). M2 is done
-when `open` is empty.
+when `open` is empty. What is left there is the kernel's options.
 
-On amd64, seventeen of its entries are one parameter: the checker wants
-`mitigations=auto,nosmt` (`kernel_hardening_checker/checks.py:742`), or
-each of sixteen mitigations named (`:629-675`). We keep SMT on
+On amd64, seventeen of the waived entries are one parameter: the checker
+wants `mitigations=auto,nosmt` (`kernel_hardening_checker/checks.py:742`),
+or each of sixteen mitigations named (`:629-675`). We keep SMT on
 ([Command line](#command-line)).
 
-The cluster test will also assert the values above that the checker does
-not cover (`rp_filter`, `/proc` options, lockdown mode in
-`/sys/kernel/security/lockdown`).
+What the checker does not cover is asserted by the tests themselves: the
+lockdown mode and the security modules (`tests/kernel.nix`), every sysctl
+the system sets ([sysctls](#sysctls)). `rp_filter` and the options of
+`/proc` follow with them (M2).
