@@ -14,9 +14,10 @@ controls (Secure Boot, disk encryption, AppArmor, CIS, audit):
 Values known to break a node are listed with the reason they are not
 used (risk R15). When adding a value, name its source in the table.
 
-Built so far (M1): the kernel options, the command line but for the rows
-of M2, M3 and M6, and the sysctls kubelet requires. The mounts, services,
-sysctls and checks below come with M2, IPE with M3.
+Built so far: the kernel options, the command line but for the rows of M2,
+M3 and M6, the sysctls kubelet requires, and the [checks](#checks), whose
+lists hold what is not hardened yet. The mounts, services and sysctls
+below come with M2, IPE with M3.
 
 ## Kernel options
 
@@ -205,8 +206,7 @@ flavour declare the paths that run programs
 | `/run/wrappers` | exec, `suid` | NixOS's `sudo` and other set-user-ID wrappers (D28); NixOS mounts it as its own tmpfs |
 
 Each other exception is a bind mount of the directory on itself with its own
-options. The list is completed from the M2 node test, which runs the
-cluster of M1: a program that fails to start on a `noexec` mount is
+options. The list is completed from the cluster test: a program that fails to start on a `noexec` mount is
 added with its reason, or moved.
 
 ## Services
@@ -219,17 +219,36 @@ fails on one that keeps every capability, unless it is listed with its
 reason (containerd, kubelet, cloud-init: they start containers, mount
 volumes or write users). Test services that break the rule prove the
 check works. As chalkos does (`chalkos-dev/chalkos`
-`nix/checks/hardening.nix:374-414`). The M2 node test also records
+`nix/checks/hardening.nix:374-414`). The cluster test also records
 `systemd-analyze security` for every service.
 
 ## Checks
 
 `kernel-hardening-checker` (`a13xp0p0v/kernel-hardening-checker`, in
-nixpkgs) reads the kernel configuration at build time, and the command
-line and sysctls of a booted test node after Cilium has run (Cilium
-writes some), as JSON. Every failed check is either fixed or listed with
-its reason in `kernel-waivers.toml`; a failure not listed, or a waiver
-that no longer fails, breaks the build. It reads the JSON, since the
-exit code may not reflect failures (to verify, M2). The same test asserts the values above that it
-does not cover (`rp_filter`, `/proc` options, lockdown mode in
+nixpkgs) runs twice:
+
+- at build, on the kernel's configuration and the system's command line,
+  for both architectures (the check `kernel-hardening`). It judges the
+  command line only next to a configuration
+  (`kernel_hardening_checker/__init__.py:500`, v0.6.17.1);
+- in the cluster test, on the sysctls of the worker once Cilium has run
+  (Cilium writes some). CI boots no arm64 machine
+  ([BUILD](BUILD.md#github-actions)): the sysctls are checked on amd64
+  only.
+
+`tests/checkers/kernel.toml` lists every check that fails, with the
+architectures it fails on: `open`, neither fixed nor waived yet, or
+`waived`, with its reason. A failure not listed, or a listed check that no
+longer fails, breaks the build. `scripts/checkers.nu` compares the two
+from the checker's JSON, since the checker exits 0 whatever it finds
+(`kernel_hardening_checker/__init__.py:497-498`, `:510-511`). M2 is done
+when `open` is empty.
+
+On amd64, seventeen of its entries are one parameter: the checker wants
+`mitigations=auto,nosmt` (`kernel_hardening_checker/checks.py:742`), or
+each of sixteen mitigations named (`:629-675`). We keep SMT on
+([Command line](#command-line)).
+
+The cluster test will also assert the values above that the checker does
+not cover (`rp_filter`, `/proc` options, lockdown mode in
 `/sys/kernel/security/lockdown`).
