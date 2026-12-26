@@ -128,6 +128,32 @@ runners, free for public repositories. Not QEMU emulation.
   architecture-specific (kernel options, Cilium eBPF, AppArmor) must be
   confirmed on amd64 (risk R12).
 
+## Nix code
+
+Every `.nix` file passes four tools (D47) in the flake's check `nix`
+(`tests/nix.nix`). They come from nixpkgs, like every tool of the flake.
+
+- `nixfmt`: the format of nixpkgs, without `--strict`.
+- `statix`: antipatterns, read from the syntax alone. `statix.toml` turns
+  `repeated_keys` off, with the reason. It has no way to skip one line.
+- `deadnix`: unused bindings, arguments and pattern names. A line that
+  keeps one on purpose follows `# deadnix: skip` and the reason.
+- `nixf-diagnose`, the analyzer of `nixd`: undefined variables, duplicated
+  attributes, useless `rec` and `with`. Its four diagnostics of unused
+  definitions are off, so that `deadnix` reports each once.
+
+Before a commit, and in CI:
+
+```
+nix fmt
+nix build -L .#checks.<system>.nix
+```
+
+`nix fmt` formats every `.nix` file. The check runs the four tools, each
+even when another failed, and names those that did. The development shell
+holds them: `statix fix` and `deadnix --edit` apply what they can. There
+is no git hook.
+
 ## Scripts
 
 Every script is Nushell (D33): CI jobs, the installer's steps, checks.
@@ -169,7 +195,7 @@ Public repositories, our CI only (D21).
 - Pull requests, including from forks, build and test only; forks get no
   secrets anyway. Jobs that check out pull request code run on
   `pull_request`, never `pull_request_target`.
-- `ci.yml` runs the flake's checks in four steps: `fast` (format, scripts,
+- `ci.yml` runs the flake's checks in four steps: `fast` (Nix code, scripts,
   the list of controls, and the list of jobs), one `build` job per slow
   package, one `test` job per test, and `required`, the one status that
   says all of them passed.

@@ -36,8 +36,8 @@ jobs:
       - uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78 # v1.1.1
         with:
           installer-version: 2.36.1
-      - name: Check the format, the scripts and the list of controls
-        run: nix build --no-link --print-build-logs --keep-going .#checks.x86_64-linux.{controls,format,scripts}
+      - name: Check the Nix code, the scripts and the list of controls
+        run: nix build --no-link --print-build-logs --keep-going .#checks.x86_64-linux.{controls,nix,scripts}
       # Evaluates every check, on both architectures.
       - id: jobs
         name: List the jobs

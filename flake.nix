@@ -26,8 +26,8 @@
           cluster = pkgs.testers.runNixOSTest ./tests/cluster.nix;
           controls = pkgs.callPackage ./tests/controls.nix { };
           disk-image = pkgs.testers.runNixOSTest ./tests/disk-image.nix;
-          format = pkgs.callPackage ./tests/format.nix { };
           kernel = pkgs.testers.runNixOSTest ./tests/kernel.nix;
+          nix = pkgs.callPackage ./tests/nix.nix { };
           node = pkgs.testers.runNixOSTest ./tests/node.nix;
           scripts = pkgs.callPackage ./tests/scripts.nix { };
         }
@@ -36,10 +36,17 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShellNoCC {
           packages = [
-            pkgs.nushell
+            pkgs.deadnix
+            pkgs.nixf-diagnose
+            pkgs.nixfmt
             pkgs.nu-lint
+            pkgs.nushell
+            pkgs.statix
           ];
         };
       });
+
+      # `nix fmt` formats every Nix file of the tree.
+      formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);
     };
 }

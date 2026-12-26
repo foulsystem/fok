@@ -1,0 +1,6 @@
+# statix configuration (docs/BUILD.md#nix-code).
+
+# `repeated_keys` wants `boot = { kernelPackages = ...; kernelParams = ...; }`.
+# Our modules write each option with its full path, `boot.kernelParams`: the
+# form the documents cite, and the one a search finds.
+disabled = ["repeated_keys"]
