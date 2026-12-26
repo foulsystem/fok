@@ -1,4 +1,4 @@
 # The hardening index Lynis gave the worker of the cluster test
 # (docs/SECURITY.md#checks): a lower one fails the test.
 
-index = 0
+index = 68
