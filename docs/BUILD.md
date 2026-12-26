@@ -170,8 +170,9 @@ Public repositories, our CI only (D21).
   secrets anyway. Jobs that check out pull request code run on
   `pull_request`, never `pull_request_target`.
 - `ci.yml` runs the flake's checks in four steps: `fast` (format, scripts,
-  and the list of jobs), one `build` job per slow package, one `test` job
-  per test, and `required`, the one status that says all of them passed.
+  the list of controls, and the list of jobs), one `build` job per slow
+  package, one `test` job per test, and `required`, the one status that
+  says all of them passed.
   `scripts/ci.nu` makes the list from the flake: a new check gets a `test`
   job of its own without a change to the workflow.
 - Tests boot virtual machines, not containers (D45).
