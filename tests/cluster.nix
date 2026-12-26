@@ -105,8 +105,9 @@ let
     cat /tmp/lynis-report.dat
   '';
 
-  # Q10, once and not merged: Ubuntu's CIS profile as OpenSCAP judges a node,
-  # first as it is, then with the file that says the system is Ubuntu. Prints
+  # Q10, once and not merged: Ubuntu's CIS profile as OpenSCAP judges a node
+  # in three states: as it is, with the file that says the system is Ubuntu,
+  # and with a package database that says a kernel is installed as well. Prints
   # how many rules got each result, what OpenSCAP warns of, and the whole
   # report compressed, for it to be read out of the log.
   openscap = import ./openscap.nix { inherit pkgs; };
@@ -114,11 +115,24 @@ let
     DISTRIB_ID=Ubuntu
     DISTRIB_CODENAME=resolute
   '';
+  dpkgStatus = pkgs.writeText "status" ''
+    Package: linux-base
+    Status: install ok installed
+    Architecture: all
+    Version: 4.15
+  '';
   oscap = pkgs.writeShellScript "oscap" ''
     PATH=${tools}/bin:${pkgs.xz}/bin:$PATH
     cd /tmp
-    if [ "$1" = ubuntu ]; then
-      exec unshare --mount -- sh -c 'mount --bind ${lsbRelease} /etc/lsb-release && exec "$0" as-ubuntu' "$0"
+    if [ "$1" != unchanged ] && [ -z "$BOUND" ]; then
+      BOUND=1 exec unshare --mount -- "$0" "$1"
+    fi
+    if [ "$1" != unchanged ]; then
+      mount --bind ${lsbRelease} /etc/lsb-release
+    fi
+    if [ "$1" = ubuntu-kernel ]; then
+      mkdir -p /var/lib/dpkg && touch /var/lib/dpkg/status
+      mount --bind ${dpkgStatus} /var/lib/dpkg/status
     fi
     ${openscap.openscap}/bin/oscap xccdf eval \
       --profile xccdf_org.ssgproject.content_profile_cis_level2_server \
@@ -126,12 +140,12 @@ let
     echo "Q10 $1: oscap exits $?"
     tr -d '\r' < rules | grep '^Result' | sort | uniq -c | sed "s/^/Q10 $1 rules: /"
     sort warnings | uniq -c | sort -rn | sed "s/^/Q10 $1 warning: /"
-    if [ "$1" = as-ubuntu ]; then
-      # Twice, numbered: the first run lost 92 bytes on its way to the log.
+    if [ "$1" != unchanged ]; then
+      # Twice, numbered: a log loses bytes now and then.
       xz -c arf.xml > arf.xml.xz
-      sha256sum arf.xml.xz | sed 's/^/Q10 sha256: /'
+      sha256sum arf.xml.xz | sed "s/^/Q10 $1 sha256: /"
       for copy in 1 2; do
-        base64 -w 120 arf.xml.xz | cat -n | sed "s/^/Q10 arf $copy:/"
+        base64 -w 120 arf.xml.xz | cat -n | sed "s/^/Q10 arf $1 $copy:/"
       done
     fi
   '';
@@ -273,7 +287,7 @@ in
         lynis = report(worker, "lynis-report.dat", "${lynis}")
 
     with subtest("Q10: OpenSCAP with Ubuntu's CIS profile"):
-        for system in ["unchanged", "ubuntu"]:
+        for system in ["unchanged", "ubuntu", "ubuntu-kernel"]:
             print(worker.succeed(f"${oscap} {system}", timeout=SLOW))
 
     with subtest("the checkers find what their lists say"):

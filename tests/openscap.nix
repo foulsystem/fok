@@ -4,8 +4,15 @@
 
 rec {
   # nixpkgs' openscap does not build at our revision: its Python bindings do
-  # not compile. The scan needs no binding, document or test.
+  # not compile. The scan needs no binding, document or test. It needs the
+  # probes nixpkgs leaves out for want of a library: partitions (blkid),
+  # systemd units (dbus) and processes (libcap).
   openscap = pkgs.openscap.overrideAttrs (old: {
+    buildInputs = old.buildInputs ++ [
+      pkgs.dbus
+      pkgs.libcap
+      pkgs.util-linux
+    ];
     cmakeFlags = old.cmakeFlags ++ [
       "-DENABLE_PYTHON3=FALSE"
       "-DENABLE_PERL=FALSE"
