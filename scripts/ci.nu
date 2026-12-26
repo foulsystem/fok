@@ -18,7 +18,7 @@ export def job-of [
     check: string # name of the check in the flake
 ]: nothing -> record<kind: string, name: string> {
     match $check {
-        "format" | "scripts" => {kind: fast name: fast}
+        "controls" | "format" | "scripts" => {kind: fast name: fast}
         "kernel-outputs" => {kind: build name: kernel}
         "bootstrap-data" | "kubernetes-outputs" => {kind: build name: kubernetes}
         # What tests the system without booting it.

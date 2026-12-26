@@ -26,6 +26,7 @@ Status: the first milestone, M1, is done; nothing to install yet ([ROADMAP](docs
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | You work on systems, boot, disks, installation, bootstrap data, Kubernetes, network, time, observability or lifecycle |
 | [docs/BUILD.md](docs/BUILD.md) | You work on the flake, the kernel build, caches, signing, scripts or CI |
 | [docs/SECURITY.md](docs/SECURITY.md) | You work on threats, Secure Boot, encryption, store integrity, network boot, AppArmor, access, supply chain, vulnerabilities, CIS or STIG |
+| [docs/CIS.md](docs/CIS.md) | You need where one CIS control or STIG rule stands: implemented, adapted, waived or open |
 | [docs/HARDENING.md](docs/HARDENING.md) | You change a kernel option, cmdline argument, sysctl, `/proc` setting, module loading policy, mount option or service sandbox |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | You plan work, or need the milestone that checks a statement |
 | [docs/RISKS.md](docs/RISKS.md) | You need risks, open questions, or the statements still to verify |

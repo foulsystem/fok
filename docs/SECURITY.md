@@ -341,9 +341,9 @@ No CIS benchmark exists for NixOS (D6). Reference: **CIS Ubuntu Linux
 26.04 LTS v1.0.0, Level 2 Server**, plus the **CIS Kubernetes benchmark**
 through `kube-bench`. Ubuntu's is the closest: AppArmor, systemd, glibc.
 Claim: "follows the CIS Level 2 controls", never "CIS
-certified". Every control is either implemented in `modules/cis.nix` and
-tested, adapted, or waived with a reason, one line per control in
-`docs/CIS.md` (written in M2). The table below maps areas, not controls.
+certified". Every control has one row in [CIS](CIS.md), which says
+whether it is implemented, adapted, waived or still open
+([statuses](CIS.md#statuses)). The table below maps areas, not controls.
 
 Second reference, for the controls CIS does not cover: the **DISA Anduril
 NixOS STIG** (V1R3, 103 rules), the only published benchmark written for
@@ -425,7 +425,7 @@ disk_error_action = syslog
   record is what people do on the node; what pods do is the job of the
   cluster's runtime security tool. From our Fedora CoreOS node image;
   a deviation from CIS's "all privileged commands" for container
-  processes, recorded in `docs/CIS.md`. It also blinds the file watches
+  processes, recorded in [CIS](CIS.md). It also blinds the file watches
   to changes made by services and pods (R25).
 - `pam_tty_audit` for every user Cluster API creates: keystrokes of
   interactive sessions go to the audit log.
@@ -465,7 +465,7 @@ disk_error_action = syslog
   [HARDENING](HARDENING.md#checks).
 - None of the three is in the released system: the test adds them, and
   the tools they call, to the store of its nodes.
-- **STIG**: each rule of the Anduril NixOS STIG has a line in
-  `docs/CIS.md`: implemented, adapted or waived. The community implementation
+- **STIG**: each rule of the Anduril NixOS STIG has a row in
+  [CIS](CIS.md#anduril-nixos-stig). The community implementation
   (`nixos-stig-anduril`, no license) is a reference to read, not code to
   import.

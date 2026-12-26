@@ -24,6 +24,7 @@
         // {
           bootstrap-data = pkgs.callPackage ./tests/bootstrap-data { };
           cluster = pkgs.testers.runNixOSTest ./tests/cluster.nix;
+          controls = pkgs.callPackage ./tests/controls.nix { };
           disk-image = pkgs.testers.runNixOSTest ./tests/disk-image.nix;
           format = pkgs.callPackage ./tests/format.nix { };
           kernel = pkgs.testers.runNixOSTest ./tests/kernel.nix;

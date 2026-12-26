@@ -63,9 +63,9 @@ loading policy, mount options and service sandboxing of
 
 Done when:
 
-- `docs/CIS.md` lists every control of CIS Ubuntu 26.04 v1.0.0 Level 2
-  Server and every rule of the STIG V1R3 (103), each implemented with a
-  test, adapted with a test, or waived with its reason;
+- [CIS](CIS.md) has no row `open`: every control of CIS Ubuntu 26.04
+  v1.0.0 Level 2 Server and every rule of the STIG V1R3 is implemented
+  with a test, adapted with a test, or waived with its reason;
 - `kernel-hardening-checker` and `kube-bench` leave no entry `open` in
   their lists ([HARDENING](HARDENING.md#checks),
   [SECURITY](SECURITY.md#checks)): each failure is fixed, or waived with
