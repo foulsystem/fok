@@ -373,6 +373,93 @@ without the option beat every run with it, and the fourth was the slowest
 of all. Kept. Not measured: bare metal, network cards at full speed, and
 the 7.3 series we build since 2026-12-26.
 
+## Ubuntu's CIS checks on a node
+
+Q10, tried once on 2026-12-26: OpenSCAP 1.4.2 with ComplianceAsCode's
+draft profile of CIS Ubuntu 26.04 v1.0.0 Level 2 Server
+(`ComplianceAsCode/content` `d03edcc0`,
+`products/ubuntu2604/profiles/cis_level2_server.profile`), on the worker of
+the cluster test, on amd64, before any hardening of M2. The branch is not
+merged (pull request 15). CIS-CAT and Ubuntu's `usg` were not tried.
+
+The profile holds 546 rules for 347 controls. It ran three times, the
+second and third with files added in a mount namespace of its own:
+
+| The node | Pass | Fail | Error | Not applicable |
+|---|---|---|---|---|
+| Unchanged | 0 | 0 | 0 | 546 |
+| `/etc/lsb-release` says Ubuntu 26.04 | 137 | 15 | 39 | 355 |
+| and `/var/lib/dpkg/status` lists `linux-base` | 286 | 88 | 8 | 164 |
+
+- **Unchanged, no rule applies.** The benchmark applies where
+  `/etc/lsb-release` holds `DISTRIB_ID=Ubuntu` and
+  `DISTRIB_CODENAME=resolute`
+  (`shared/checks/oval/installed_OS_is_ubuntu.xml`,
+  `installed_OS_is_ubuntu2604.xml`). NixOS writes its own name there
+  (nixpkgs `nixos/modules/misc/version.nix:323-326`).
+- **Told it is Ubuntu, a rule asks dpkg whether it applies.** 329 of the
+  355 rules left out apply only where the package `linux-base` is
+  installed, which is how the profile tells a machine from a container
+  (`shared/applicability/system_with_kernel.yml`). OpenSCAP reads
+  `/var/lib/dpkg/status`
+  (`src/OVAL/probes/unix/linux/dpkginfo-helper.c:77-88`), which a node does
+  not have: 35 of the 39 errors.
+- **With that one package listed, 164 rules still do not apply**: they
+  want another package in dpkg's database. 78 want the package of auditd,
+  21 that of PAM, 12 that of `libpwquality`, 10 that of GDM, and 43
+  another package, GRUB or a wireless interface.
+- **Eight rules are scripts that do not start.** OpenSCAP executes them
+  as they are (`src/SCE/sce_engine.c:582`); seven begin with
+  `#!/bin/bash`, which a node does not have. The eighth begins with
+  `#!/usr/bin/env bash`; why it fails was not sought.
+
+What the 374 rules that gave a result read, in the third run:
+
+| The rule's check | Rules | Pass | Fail |
+|---|---|---|---|
+| Asks dpkg whether a package is installed | 94 | 77 | 17 |
+| Reads the owner and mode of files | 163 | 157 | 6 |
+| Reads the content of files, the kernel modules' `modprobe.d` lines among them | 41 | 17 | 24 |
+| Reads a sysctl and the files that set it | 35 | 4 | 31 |
+| Reads the mounts and `/etc/fstab` | 26 | 19 | 7 |
+| Other: accounts, `/etc/shadow`, systemd units, listening sockets, one script | 15 | 12 | 3 |
+
+A result is not always the node's:
+
+- The 94 answers of dpkg are those of a database with one entry. The 18
+  rules on sshd pass whatever its configuration holds, because
+  `openssh-server` is not in it
+  (`shared/macros/10-oval.jinja:1054-1064`): control 5.1.18 passes on a
+  node whose sshd sets no `MaxAuthTries`. 11 rules fail for wanting a
+  package that it does not list.
+- A rule on a file's mode passes when it finds no file with a wrong
+  mode, and it leaves symbolic links out
+  (`shared/templates/file_permissions/oval.template`): a file that is not
+  there, or that is a symbolic link, passes.
+- The 280 other results come from the node itself: 209 pass, 71 fail. A
+  failure is not always a control unmet: the 15 rules on kernel modules
+  want lines of `modprobe.d`, for cramfs, udf and usb-storage among
+  others, which our kernel does not build
+  ([HARDENING](HARDENING.md#kernel-options)). 31 of the failures are
+  sysctls and 7 mount options, which M2 has not set yet.
+
+By control, in the third run:
+
+| What happened | Controls | Which |
+|---|---|---|
+| The profile has no rule: 14 manual, 1 met by construction, 2 not written | 17 | 1.1.1.7, 1.1.1.11, 1.2.1.1, 1.2.2.1, 2.1.23, 2.3.2.2, 2.3.3.3, 3.1.1, 3.2.7, 5.1.14, 6.1.1.1.4, 6.1.1.1.5, 6.1.2.4, 6.1.2.5, 6.1.2.7, 6.2.3.36, 7.1.13 |
+| No rule applies: dpkg's database lacks the package | 106 | 1.3.1.3, 1.4.1, 1.4.2, 1.5.7, 1.5.10 to 1.5.12, 1.6.4, 1.6.9, 1.7.1 to 1.7.7, 2.3.2.1, 2.3.3.1, 2.3.3.2, 3.1.2, 4.1.2 to 4.1.5, 5.1.5, 5.2.2, 5.2.3, 5.2.6, 5.2.7, 5.3.1.2, 5.3.1.3, 5.3.2.1 to 5.3.2.4, 5.3.3.1.1 to 5.3.3.1.3, 5.3.3.2.1 to 5.3.3.2.8, 5.3.3.3.1 to 5.3.3.3.3, 5.3.3.4.1 to 5.3.3.4.4, 5.4.1.3, 5.4.1.4, 5.4.2.6, 6.2.1.2 to 6.2.1.4, 6.2.2.1 to 6.2.2.4, 6.2.3.1 to 6.2.3.35, 6.2.4.1 to 6.2.4.7, 6.3.2 |
+| A script did not start | 6 | 1.2.1.12 to 1.2.1.15, 7.1.12, 7.2.11 |
+| Ran and passed, from the node alone | 86 | 1.1.2.1.1 to 1.1.2.1.3, 1.1.2.2.1, 1.1.2.3.1 to 1.1.2.3.3, 1.1.2.4.1 to 1.1.2.4.3, 1.1.2.5.1 to 1.1.2.5.3, 1.1.2.6.1 to 1.1.2.6.3, 1.1.2.7.1 to 1.1.2.7.3, 1.2.1.3 to 1.2.1.11, 1.5.1, 1.5.2, 1.5.8, 1.6.1, 1.6.6 to 1.6.8, 1.6.10, 1.6.12, 2.1.22, 2.4.1.2 to 2.4.1.8, 3.3.1.15, 5.1.1 to 5.1.4, 5.2.4, 5.2.5, 5.4.1.1, 5.4.1.2, 5.4.1.5, 5.4.1.6, 5.4.2.1 to 5.4.2.4, 5.4.2.8, 5.4.3.1, 6.1.1.1.2, 6.1.2.6, 6.1.3.1, 6.2.4.8 to 6.2.4.10, 7.1.1 to 7.1.4, 7.1.7 to 7.1.10, 7.2.1 to 7.2.10 |
+| Ran and failed, from the node alone | 71 | 1.1.1.1 to 1.1.1.6, 1.1.1.8 to 1.1.1.10, 1.1.2.1.4, 1.1.2.2.2 to 1.1.2.2.4, 1.1.2.5.4, 1.1.2.6.4, 1.1.2.7.4, 1.2.1.2, 1.3.1.2, 1.3.1.4, 1.5.3 to 1.5.5, 1.5.9, 1.6.2, 1.6.3, 1.6.5, 2.4.1.9, 2.4.2.1, 3.2.1 to 3.2.6, 3.3.1.1 to 3.3.1.14, 3.3.1.16 to 3.3.1.19, 3.3.2.1 to 3.3.2.8, 5.4.2.5, 5.4.2.7, 5.4.3.2, 5.4.3.3, 6.1.1.1.3, 6.1.1.1.6, 6.1.1.1.7, 6.1.2.3, 7.1.5, 7.1.6, 7.1.11 |
+| Ran and passed, with an answer of dpkg in it | 49 | 1.5.6, 1.6.11, 2.1.1 to 2.1.21, 2.2.1 to 2.2.6, 3.1.3, 4.1.1, 5.1.6 to 5.1.13, 5.1.15 to 5.1.24 |
+| Ran and failed, with an answer of dpkg in it | 12 | 1.3.1.1, 2.3.1.1, 2.4.1.1, 5.2.1, 5.3.1.1, 5.3.1.4, 6.1.1.1.1, 6.1.2.1, 6.1.2.2, 6.2.1.1, 6.3.1, 6.3.3 |
+
+Built for the run: nixpkgs' `openscap` does not build at our revision
+(its Python bindings), and leaves out the probes of partitions and of
+systemd units for want of `blkid` and `dbus`; a first try without them
+gave 19 rules "unknown". Each run took about 30 seconds on the node.
+
 ## Disk encryption attack
 
 [Bypassing disk encryption with TPM2 unlock](https://oddlama.org/blog/bypassing-disk-encryption-with-tpm2-unlock/)
@@ -515,6 +602,14 @@ on NixOS's activation scripts.
 - `cilium/cilium`: `pkg/datapath/linux/requirements.go`,
   `pkg/datapath/loader/base.go`, `pkg/datapath/linux/sysctl/cell.go`,
   `install/kubernetes/cilium/values.yaml` (`sysctlfix`).
+- Read 2026-12-26: `ComplianceAsCode/content` `d03edcc0`
+  (`products/ubuntu2604/controls/cis_ubuntu2604.yml`,
+  `products/ubuntu2604/profiles/cis_level2_server.profile`,
+  `shared/applicability/`, `shared/checks/oval/`,
+  `shared/macros/10-oval.jinja`, `shared/templates/file_permissions/`, the
+  `sce/` scripts of `linux_os/guide/`); `OpenSCAP/openscap` 1.4.2
+  (`CMakeLists.txt`, `src/SCE/sce_engine.c`,
+  `src/OVAL/probes/unix/linux/dpkginfo-helper.c`).
 - KSPP recommended settings; `a13xp0p0v/kernel-hardening-checker`;
   DISA Anduril NixOS STIG V1R3; `nealfennimore/nixos-stig-anduril`
   `01b8a35`; `cynicsketch/nix-mineral` `337dbff`; NixOS wiki Hardening.

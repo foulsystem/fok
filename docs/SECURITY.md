@@ -437,8 +437,10 @@ disk_error_action = syslog
   modules, sshd configuration, auditd configuration, AppArmor status,
   file permissions). They run on every pull request.
 - **Ubuntu's tooling reads Debian package databases and paths**: the CIS
-  benchmark's automated checks, OpenSCAP and Ubuntu's `usg`. Whether to
-  run one anyway and record which checks pass unchanged: Q10.
+  benchmark's automated checks, OpenSCAP and Ubuntu's `usg`. OpenSCAP with
+  Ubuntu's CIS profile judges no rule applicable on a node, and is not one
+  of our checks ([RESEARCH](RESEARCH.md#ubuntus-cis-checks-on-a-node),
+  Q10).
 - **`kube-bench`** on both nodes of the cluster test, with the benchmark
   `cis-1.12`: the newest its release has, whose map of Kubernetes
   versions stops at 1.34 (`aquasecurity/kube-bench` v0.16.0,
