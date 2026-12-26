@@ -1,10 +1,43 @@
 # What kube-bench fails on the nodes of the cluster test, with the benchmark
 # `cis-1.12` (docs/SECURITY.md#checks). `open`: neither fixed nor waived yet.
-# `cluster`: a setting of the cluster's control plane, which its kubeadm
-# configuration answers, not the node. `waived`: kept. Both with a `reason`.
+# `cluster`: a flag of the control plane, which is the cluster's to set and
+# not the node's; its `reason` names the setting of kubeadm's
+# `ClusterConfiguration` that answers it. `waived`: kept, with its `reason`.
 
-open = []
+open = [
+  { check = "1.1.9", title = "Ensure that the Container Network Interface file permissions are set to 600 or more restrictive (Manual)" },
+  { check = "1.1.10", title = "Ensure that the Container Network Interface file ownership is set to root:root (Manual)" },
+  { check = "1.1.12", title = "Ensure that the etcd data directory ownership is set to etcd:etcd (Automated)" },
+  { check = "4.1.1", title = "Ensure that the kubelet service file permissions are set to 600 or more restrictive (Automated)" },
+  { check = "4.1.3", title = "If proxy kubeconfig file exists ensure permissions are set to 600 or more restrictive (Manual)" },
+  { check = "4.1.4", title = "If proxy kubeconfig file exists ensure ownership is set to root:root (Manual)" },
+  { check = "4.1.9", title = "If the kubelet config.yaml configuration file is being used validate permissions set to 600 or more restrictive (Automated)" },
+  { check = "4.2.9", title = "Ensure that the --tls-cert-file and --tls-private-key-file arguments are set as appropriate (Manual)" },
+  { check = "4.2.12", title = "Ensure that the Kubelet only makes use of Strong Cryptographic Ciphers (Manual)" },
+  { check = "4.2.13", title = "Ensure that a limit is set on pod PIDs (Manual)" },
+  { check = "4.2.14", title = "Ensure that the --seccomp-default parameter is set to true (Manual)" },
+  { check = "4.3.1", title = "Ensure that the kube-proxy metrics service is bound to localhost (Automated)" },
+]
 
-cluster = []
+cluster = [
+  { check = "1.2.1", title = "Ensure that the --anonymous-auth argument is set to false (Manual)", reason = "`apiServer.extraArgs`: `anonymous-auth`" },
+  { check = "1.2.3", title = "Ensure that the --DenyServiceExternalIPs is set (Manual)", reason = "`apiServer.extraArgs`: `enable-admission-plugins`" },
+  { check = "1.2.5", title = "Ensure that the --kubelet-certificate-authority argument is set as appropriate (Automated)", reason = "`apiServer.extraArgs`: `kubelet-certificate-authority`" },
+  { check = "1.2.9", title = "Ensure that the admission control plugin EventRateLimit is set (Manual)", reason = "`apiServer.extraArgs`: `enable-admission-plugins`, `admission-control-config-file`" },
+  { check = "1.2.11", title = "Ensure that the admission control plugin AlwaysPullImages is set (Manual)", reason = "`apiServer.extraArgs`: `enable-admission-plugins`" },
+  { check = "1.2.15", title = "Ensure that the --profiling argument is set to false (Automated)", reason = "`apiServer.extraArgs`: `profiling`" },
+  { check = "1.2.16", title = "Ensure that the --audit-log-path argument is set (Automated)", reason = "`apiServer.extraArgs`: `audit-log-path`" },
+  { check = "1.2.17", title = "Ensure that the --audit-log-maxage argument is set to 30 or as appropriate (Automated)", reason = "`apiServer.extraArgs`: `audit-log-maxage`" },
+  { check = "1.2.18", title = "Ensure that the --audit-log-maxbackup argument is set to 10 or as appropriate (Automated)", reason = "`apiServer.extraArgs`: `audit-log-maxbackup`" },
+  { check = "1.2.19", title = "Ensure that the --audit-log-maxsize argument is set to 100 or as appropriate (Automated)", reason = "`apiServer.extraArgs`: `audit-log-maxsize`" },
+  { check = "1.2.20", title = "Ensure that the --request-timeout argument is set as appropriate (Manual)", reason = "`apiServer.extraArgs`: `request-timeout`" },
+  { check = "1.2.27", title = "Ensure that the --encryption-provider-config argument is set as appropriate (Manual)", reason = "`apiServer.extraArgs`: `encryption-provider-config`" },
+  { check = "1.2.28", title = "Ensure that encryption providers are appropriately configured (Manual)", reason = "`apiServer.extraArgs`: `encryption-provider-config`" },
+  { check = "1.2.29", title = "Ensure that the API Server only makes use of Strong Cryptographic Ciphers (Manual)", reason = "`apiServer.extraArgs`: `tls-cipher-suites`" },
+  { check = "1.2.30", title = "Ensure that the --service-account-extend-token-expiration parameter is set to false (Automated)", reason = "`apiServer.extraArgs`: `service-account-extend-token-expiration`" },
+  { check = "1.3.1", title = "Ensure that the --terminated-pod-gc-threshold argument is set as appropriate (Manual)", reason = "`controllerManager.extraArgs`: `terminated-pod-gc-threshold`" },
+  { check = "1.3.2", title = "Ensure that the --profiling argument is set to false (Automated)", reason = "`controllerManager.extraArgs`: `profiling`" },
+  { check = "1.4.1", title = "Ensure that the --profiling argument is set to false (Automated)", reason = "`scheduler.extraArgs`: `profiling`" },
+]
 
 waived = []
