@@ -127,7 +127,12 @@ let
     tr -d '\r' < rules | grep '^Result' | sort | uniq -c | sed "s/^/Q10 $1 rules: /"
     sort warnings | uniq -c | sort -rn | sed "s/^/Q10 $1 warning: /"
     if [ "$1" = as-ubuntu ]; then
-      xz -c arf.xml | base64 -w 120 | sed 's/^/Q10 arf: /'
+      # Twice, numbered: the first run lost 92 bytes on its way to the log.
+      xz -c arf.xml > arf.xml.xz
+      sha256sum arf.xml.xz | sed 's/^/Q10 sha256: /'
+      for copy in 1 2; do
+        base64 -w 120 arf.xml.xz | cat -n | sed "s/^/Q10 arf $copy:/"
+      done
     fi
   '';
 
