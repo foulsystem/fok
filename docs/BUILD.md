@@ -22,7 +22,7 @@ Everything is built from one flake in this repository
 
 ## Kernel
 
-nixpkgs' longterm kernel package, `linuxPackages_6_18`, with our options
+nixpkgs' longterm kernel package, `linuxPackages_7_3`, with our options
 on top through `structuredExtraConfig` (D17). No configuration file of our
 own to rebase: nixpkgs maintains the base configuration and follows the
 stable releases, which reach us with the weekly `flake.lock` update.
@@ -51,9 +51,12 @@ stable releases, which reach us with the weekly `flake.lock` update.
 - **Kernel updates and Cilium**: a new kernel has broken Cilium's eBPF
   programs before (seen on our Fedora CoreOS image). The weekly update
   boots a cluster with Cilium in CI before release (risk R15).
-- **Series**: longterm 6.18 today; the next longterm series once nixpkgs
-  packages it and our options build. A series change is a reviewed pull
-  request.
+- **Series**: longterm 7.3 today, until October 2028 by kernel.org's
+  releases page (read 2026-12-26); nixpkgs' own flag still says
+  `"lts": false` (`pkgs/os-specific/linux/kernel/kernels-org.json`). The
+  next longterm series once nixpkgs packages it and our options build. A
+  series change is a reviewed pull request: an option of ours that the new
+  series dropped fails the build, and the cluster test boots Cilium on it.
 
 ## Binary caches and trust
 

@@ -103,8 +103,8 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   to verify, M0. If it is not: a TPM key bound to no PCR, which protects
   only a disk that leaves its machine.
 - **PCR 9**: the whole initrd and the cmdline, measured by the kernel's
-  EFI stub as it receives them (Linux v6.18
-  `drivers/firmware/efi/libstub/efi-stub-helper.c:218-228,340-342,635-638`).
+  EFI stub as it receives them (Linux 7.3.10
+  `drivers/firmware/efi/libstub/efi-stub-helper.c:222-232,344-346,639-642`).
   Without it an iPXE script defeats the policy: iPXE offers an initrd
   loaded by its script to the program it starts
   (`src/interface/efi/efi_file.c:1175-1184`), systemd's stub adds it to
@@ -356,7 +356,7 @@ How each area maps to NixOS:
 
 | Area | Implementation | Note |
 |---|---|---|
-| Filesystem modules (cramfs, freevxfs, hfs, hfsplus, jffs2, udf, usb-storage) | Not built: `=n` in our kernel options ([HARDENING](HARDENING.md#kernel-options)) | Stronger than CIS's `install /bin/false`. The CIS checks look for modprobe lines: we also write them (`boot.extraModprobeConfig`), so that standard tools agree. Kept for storage drivers: xfs, nfs, iSCSI, rbd, nbd, dm-crypt |
+| Filesystem modules (cramfs, freevxfs, hfs, hfsplus, jffs2, udf, usb-storage) | Not built: `=n` in our kernel options ([HARDENING](HARDENING.md#kernel-options)); freevxfs is no longer in Linux 7.3 | Stronger than CIS's `install /bin/false`. The CIS checks look for modprobe lines: we also write them (`boot.extraModprobeConfig`), so that standard tools agree. Kept for storage drivers: xfs, nfs, iSCSI, rbd, nbd, dm-crypt |
 | Network protocols (SCTP, RDS, TIPC) | Not built, same as above | DCCP left the kernel in 6.16. SCTP comes back as a module if a workload needs it |
 | Other hardware and protocols (Thunderbolt, FireWire, Bluetooth, CAN, ATM, AX.25, NET/ROM, sound, `v4l2loopback`) | Not built, or blocked with `install /bin/false` | From our Fedora CoreOS node image |
 | Legacy iptables tables (`ip_tables`, `iptable_*`, `ebtables`) | Not built (`NETFILTER_XTABLES_LEGACY=n`) | The `xt_*` matches and `nft_compat` stay: `iptables-nft` and Cilium use them through nftables |

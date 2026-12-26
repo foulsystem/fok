@@ -24,8 +24,8 @@ Set through `structuredExtraConfig` on nixpkgs' kernel. Besides these,
 what a node never needs is not built (`removed` in `modules/kernel.nix`):
 sound, media, infrared, wireless, most graphics, accelerators, joysticks,
 Thunderbolt, FireWire, Bluetooth, the F2FS, JFS, NTFS3, OCFS2 and UBIFS
-file systems, those CIS lists (cramfs, freevxfs, hfs, hfsplus, jffs2,
-udf, usb-storage), and SCTP, RDS, TIPC ([SECURITY](SECURITY.md#cis-level-2)).
+file systems, those CIS lists (cramfs, hfs, hfsplus, jffs2, udf,
+usb-storage; freevxfs is no longer in Linux 7.3), and SCTP, RDS, TIPC ([SECURITY](SECURITY.md#cis-level-2)).
 
 | Option | Value | Why |
 |---|---|---|
@@ -39,7 +39,7 @@ udf, usb-storage), and SCTP, RDS, TIPC ([SECURITY](SECURITY.md#cis-level-2)).
 | `USER_NS`, `IO_URING`, `INET_DIAG`, `KPROBES`, `FTRACE`, `KALLSYMS`, `MODULES`, `BPF_SYSCALL` | kept | Kubernetes user namespaces, workloads (Q6), Cilium's socket load balancer, eBPF tracing (Cilium, Tetragon), module loading after boot |
 | `WIREGUARD`, `DM_VERITY`, `EROFS_FS` | kept, as modules | Cilium's encryption between nodes ([ARCHITECTURE](ARCHITECTURE.md#network)); the store image ([SECURITY](SECURITY.md#store-integrity)) |
 | `XFS_FS`, `NFS_FS`, `ISCSI_TCP`, `BLK_DEV_RBD`, `BLK_DEV_NBD`, `DM_CRYPT` | kept, as modules | Storage drivers (CSI) mount network volumes with them (D37) |
-| `NETFILTER_XTABLES_LEGACY` | n | nixpkgs' default on 6.18. Legacy iptables, ebtables and arptables tables are not built; `xt_*` and `NFT_COMPAT` stay for `iptables-nft` and Cilium |
+| `NETFILTER_XTABLES_LEGACY` | n | nixpkgs' default on 7.3. Legacy iptables, ebtables and arptables tables are not built; `xt_*` and `NFT_COMPAT` stay for `iptables-nft` and Cilium |
 | `STATIC_USERMODEHELPER` | kept off | Needs a helper binary we do not have; waived |
 | `CFI_CLANG`, `RANDSTRUCT` | later | Need a Clang-built kernel; nixpkgs builds with GCC |
 
@@ -158,7 +158,7 @@ op=KMODULE boot_verified=TRUE action=ALLOW
 op=KMODULE dmverity_roothash=sha256:<usrhash> action=ALLOW
 ```
 
-- `policy_version` has three numbers of 16 bits (Linux v6.18
+- `policy_version` has three numbers of 16 bits (Linux 7.3.10
   `security/ipe/policy_parser.c:93-105`), so the release's date is split:
   `2026.1211.0` for `20261211`.
 - `boot_verified=TRUE` allows modules from the initrd, part of the unified
@@ -174,7 +174,7 @@ op=KMODULE dmverity_roothash=sha256:<usrhash> action=ALLOW
   replaces the text in place.
 - The kernel checks that signature against its built-in and secondary
   keyrings, then the platform keyring, which holds the firmware's `db`
-  (v6.18 `security/ipe/policy.c:177-190`). chalkos relies on `db`, so it
+  (7.3.10 `security/ipe/policy.c:177-190`). chalkos relies on `db`, so it
   loads no policy without Secure Boot. We embed our node certificate in
   the kernel image, with the modules' own ([BUILD](BUILD.md#kernel)), so
   the policy loads everywhere, virtual machines included (to verify, M3).
