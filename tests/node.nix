@@ -61,6 +61,8 @@ in
         machine.succeed("grep -c ran /var/lib/runcmd | grep -qx 1")
         served = machine.succeed("ssh-keyscan -t ed25519 localhost | cut -d ' ' -f 2,3")
         assert served.strip(), "no host key"
+        # A type only cloud-init makes: the host keys are sshd-keygen's alone.
+        machine.fail("test -e /etc/ssh/ssh_host_ecdsa_key")
         failed = machine.succeed("systemctl --failed --no-legend --plain").strip()
         assert failed == "", failed
         return served

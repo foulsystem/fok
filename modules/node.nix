@@ -59,9 +59,13 @@
   services.cloud-init = {
     enable = true;
     network.enable = true;
-    # No image holds host keys: those it would delete are the ones sshd has
-    # just made and serves.
-    settings.ssh_deletekeys = false;
+    # The host keys are sshd-keygen's, which starts beside cloud-init: those
+    # cloud-init would delete are the ones sshd serves, and those it would
+    # make fail sshd-keygen, which finds a file it was about to write.
+    settings = {
+      ssh_deletekeys = false;
+      ssh_genkeytypes = [ ];
+    };
   };
 
   # cloud-init writes the rules of the users it adds there.
