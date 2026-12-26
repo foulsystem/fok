@@ -1,0 +1,22 @@
+name: alert
+
+# Keeps one issue open per workflow that fails with nobody watching (foulsystem/.github's alert.yml): a scheduled run
+# of `betterleaks-github`, `lint-workflows` or `scorecard`, or a run of `ci` on a push to main, which nobody waits
+# for once the pull request is merged. A failed run opens the issue or comments on it; the next passing run of the
+# same kind closes it. It reads the run's metadata only and checks out nothing. A new scheduled workflow joins the
+# list below.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] runs no code and reads no artifact of the run it follows
+    workflows: [betterleaks-github, ci, lint-workflows, scorecard]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  alert:
+    permissions:
+      issues: write
+    uses: foulsystem/.github/.github/workflows/alert.yml@main
+    with:
+      push: '["ci"]'

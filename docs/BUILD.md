@@ -180,6 +180,9 @@ Public repositories, our CI only (D21).
   are `foulsystem/.github`'s shared workflows, called at `@main` so that a
   change there reaches every repository. `scorecard.yml` is a copy of
   `foulsystem/meta`'s: the Scorecard API refuses a shared workflow.
+- A failure nobody is watching opens an issue: `alert.yml`, a shared
+  workflow too, follows the scheduled runs and the runs of `ci` on `main`,
+  and closes the issue when the next one passes.
 - Third-party actions pinned by commit, not by tag. Nix is installed by
   `NixOS/nix-installer-action`, whose `enable-kvm` input opens `/dev/kvm`
   to the build sandbox.
