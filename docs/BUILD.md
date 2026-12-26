@@ -175,6 +175,11 @@ Public repositories, our CI only (D21).
   `scripts/ci.nu` makes the list from the flake: a new check gets a `test`
   job of its own without a change to the workflow.
 - Tests boot virtual machines, not containers (D45).
+- `main` changes only through a pull request, merged by rebase once four
+  checks pass: `required`, the commit check, the secret scan and the
+  dependency review. The arm64 builds are part of `required`: they block a
+  merge, never a release (D14). A change to the kernel makes `required`
+  wait for its build. The rules are in `foulsystem/meta`, `rulesets.tf`.
 - Workflow linting, commit and branch names, secret scanning, dependency
   review and the checks of `renovate.json5` and `security-insights.yml`
   are `foulsystem/.github`'s shared workflows, called at `@main` so that a
@@ -209,6 +214,8 @@ Public repositories, our CI only (D21).
   what a pull request built. The entries are not signed: the publishing job
   never restores them.
 - Renovate (`renovate.json5`, on the organization's preset) opens pull
-  requests for `flake.lock`, weekly, and for pinned actions. disko stays at
-  the tag written in `flake.nix`. From M5, Kubernetes patch versions too:
+  requests for `flake.lock`, weekly, and for pinned actions. The
+  `flake.lock` one merges itself once the required checks pass, and so do
+  action updates short of a major version (D46). disko stays at the tag
+  written in `flake.nix`. From M5, Kubernetes patch versions too:
   their hashes in `kubernetes/` need a script.
