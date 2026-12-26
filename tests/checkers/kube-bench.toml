@@ -1,0 +1,10 @@
+# What kube-bench fails on the nodes of the cluster test, with the benchmark
+# `cis-1.12` (docs/SECURITY.md#checks). `open`: neither fixed nor waived yet.
+# `cluster`: a setting of the cluster's control plane, which its kubeadm
+# configuration answers, not the node. `waived`: kept. Both with a `reason`.
+
+open = []
+
+cluster = []
+
+waived = []

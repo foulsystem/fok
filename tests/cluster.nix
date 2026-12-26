@@ -1,6 +1,7 @@
 # Two nodes, booted from their disk images, form a cluster from Cluster API's
 # own user data, with Cilium in place of kube-proxy, and without reaching a
-# registry.
+# registry. The checkers then find on them what their lists say
+# (docs/SECURITY.md#checks).
 { lib, pkgs, ... }:
 
 let
@@ -68,6 +69,42 @@ let
       genisoimage -volid config-2 -joliet -rock -o $out drive
     '';
 
+  # What the checkers call, and the released system need not have.
+  tools = pkgs.buildEnv {
+    name = "checker-tools";
+    paths = [
+      pkgs.bash
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.gnused
+      pkgs.jq
+      pkgs.procps
+      pkgs.util-linux
+    ];
+    pathsToLink = [ "/bin" ];
+  };
+
+  # kube-bench and its checks call `/bin/ps` and its like, which NixOS does
+  # not have: the tools are its `/bin`, in a mount namespace of its own. Its
+  # argument is the targets to check.
+  kubeBench = pkgs.writeShellScript "kube-bench" ''
+    exec ${tools}/bin/unshare --mount -- ${tools}/bin/sh -c '
+      ${tools}/bin/mount --bind ${tools}/bin /bin &&
+        exec ${pkgs.kube-bench}/bin/kube-bench run --benchmark cis-1.12 --json \
+          --config-dir ${pkgs.kube-bench}/share/kube-bench/cfg --targets "$1"
+    ' kube-bench "$1"
+  '';
+
+  # Prints Lynis's report file, which ends with the hardening index when the
+  # run finished; what Lynis prints goes to the console.
+  lynis = pkgs.writeShellScript "lynis" ''
+    PATH=${tools}/bin:$PATH ${pkgs.lynis}/bin/lynis audit system --quick --no-colors \
+      --report-file /tmp/lynis-report.dat --logfile /tmp/lynis.log >&2
+    cat /tmp/lynis-report.dat
+  '';
+
   node = name: {
     imports = [
       fromImage.module
@@ -79,6 +116,9 @@ let
     system.extraDependencies = [
       manifest
       pkgs.curl
+      kubeBench
+      lynis
+      tools
     ];
     networking.interfaces.eth1.ipv4.addresses = lib.mkForce [
       {
@@ -174,5 +214,41 @@ in
             f"test $({KUBECTL}{boot}) != {before}", timeout=SLOW
         )
         ready()
+
+    def report(machine, name, command):
+        """What a command prints on a node, as a file of the test's output."""
+        path = machine.out_dir / name
+        path.write_text(machine.succeed(command))
+        return str(path)
+
+    # A test stops at its first failing subtest, and one run must show what
+    # every checker found: they all run, then they are all compared.
+    with subtest("the checkers run"):
+        # The sysctls are read once Cilium has set its own. `sysctl` fails on
+        # the keys that cannot be read.
+        sysctls = report(worker, "sysctls", "${tools}/bin/sysctl -a || true")
+        kernel = str(worker.out_dir / "kernel-hardening-checker.json")
+        with open(kernel, "w") as file:
+            subprocess.run(
+                ["${pkgs.kernel-hardening-checker}/bin/kernel-hardening-checker", "-m", "json", "-s", sysctls],
+                stdout=file,
+                check=True,
+            )
+        kube_bench = [
+            report(control, "kube-bench-control.json", "${kubeBench} master,etcd,node"),
+            report(worker, "kube-bench-worker.json", "${kubeBench} node"),
+        ]
+        lynis = report(worker, "lynis-report.dat", "${lynis}")
+
+    with subtest("the checkers find what their lists say"):
+        results = [
+            subprocess.run(["${pkgs.nushell}/bin/nu", "${../scripts/checkers.nu}", *arguments]).returncode
+            for arguments in [
+                ["kernel", "${./checkers/kernel.toml}", kernel],
+                ["kube-bench", "${./checkers/kube-bench.toml}", *kube_bench],
+                ["lynis", "${./checkers/lynis.toml}", lynis],
+            ]
+        ]
+        assert results == [0, 0, 0], results
   '';
 }
