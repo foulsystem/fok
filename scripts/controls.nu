@@ -6,15 +6,15 @@
 # COLUMNS.
 
 const ROOT = path self ..
-const COLUMNS = [Control Title Status "How, or why not" Test]
-const FIELDS = [control title status how tests]
+const COLUMNS = [Control Status "How, or why not" Test]
+const FIELDS = [control status how tests]
 const STATUSES = [implemented adapted waived open]
 
 # Rows of the tables of controls of a document
 #
 # A row names its tests by their paths, separated by commas.
 @example "Rows of the document" { open --raw docs/CIS.md | rows }
-export def rows []: string -> table<control: string, title: string, status: string, how: string, tests: list<string>> {
+export def rows []: string -> table<control: string, status: string, how: string, tests: list<string>> {
     lines
     | where $it starts-with "|"
     | each {|line| $line | split row "|" | skip 1 | drop 1 | str trim }
@@ -55,7 +55,7 @@ export def cis-controls []: record -> list<string> {
 @example "Problems of the document" { open --raw docs/CIS.md | rows | problems {controls: [1.1.1.1 V-268078] tests: [tests/kernel.nix]} }
 export def problems [
     known: record<controls: list<string>, tests: list<string>> # the identifiers of the lists, and the files of tests/ from the root
-]: table<control: string, title: string, status: string, how: string, tests: list<string>> -> list<string> {
+]: table<control: string, status: string, how: string, tests: list<string>> -> list<string> {
     let rows = $in
     let missing = $known.controls | where $it not-in $rows.control | each {|control| $"($control): no row" }
     let repeated = $rows.control | uniq --repeated | each {|control| $"($control): more than one row" }
