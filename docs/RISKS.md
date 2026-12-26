@@ -88,7 +88,6 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | `fs.protected_regular=2` with kubelet volume directories | [HARDENING](HARDENING.md#sysctls) | M2 |
 | The `io_uring` group from a pod with `hostUsers: false` | [HARDENING](HARDENING.md#sysctls) | M2 |
 | IPE next to AppArmor in `lsm=`; its policy accepted from our certificate embedded in the kernel; switching it to permissive under `lockdown=integrity`; modules loaded as files (`finit_module` with in-kernel decompression of nixpkgs' compressed modules), since one passed through `init_module` has no file and the policy refuses it | [HARDENING](HARDENING.md#module-loading-policy) | M2 (`lsm=`), M3 |
-| `kernel-hardening-checker`'s exit code | [HARDENING](HARDENING.md#checks) | M2 |
 | containerd loading its default AppArmor profile once `apparmor_parser` is on its PATH | [SECURITY](SECURITY.md#apparmor) | M2 |
 | An audit watch on a file of the `/etc` overlay; watches kept for tasks with no login session (R25) | [SECURITY](SECURITY.md#audit) | M2 |
 | Cilium's WireGuard strict mode and node encryption; its host firewall with WireGuard and the kube-proxy replacement | [ARCHITECTURE](ARCHITECTURE.md#network) | M4 |

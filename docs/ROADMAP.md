@@ -66,8 +66,10 @@ Done when:
 - `docs/CIS.md` lists every control of CIS Ubuntu 26.04 v1.0.0 Level 2
   Server and every rule of the STIG V1R3 (103), each implemented with a
   test, adapted with a test, or waived with its reason;
-- the node test runs `kernel-hardening-checker` with its waivers file,
-  Lynis with its index recorded, and `kube-bench`, all passing;
+- `kernel-hardening-checker` and `kube-bench` leave no entry `open` in
+  their lists ([HARDENING](HARDENING.md#checks),
+  [SECURITY](SECURITY.md#checks)): each failure is fixed, or waived with
+  its reason, and Lynis's index is recorded;
 - host AppArmor profiles enforce, and containers run under containerd's
   profile (R3);
 - Q7 is decided from a Cilium benchmark with `bpf_jit_harden` 0 and 2,

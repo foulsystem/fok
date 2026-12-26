@@ -439,16 +439,30 @@ disk_error_action = syslog
 - **Ubuntu's tooling reads Debian package databases and paths**: the CIS
   benchmark's automated checks, OpenSCAP and Ubuntu's `usg`. Whether to
   run one anyway and record which checks pass unchanged: Q10.
-- **`kube-bench`** against a cluster built in CI, with the `cis-1.x`
-  version matching our Kubernetes minor. Its node checks look for the
-  kubelet configuration at kubeadm's paths, which we keep
-  ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)).
-- **Lynis** (in nixpkgs) runs in the same test, as a second opinion that
-  does not depend on Debian package databases. Its hardening index is
-  recorded per release, and a drop fails the check. Its findings feed the
-  table above; it is not a benchmark we claim.
-- **`kernel-hardening-checker`**, with a waivers file:
+- **`kube-bench`** on both nodes of the cluster test, with the benchmark
+  `cis-1.12`: the newest its release has, whose map of Kubernetes
+  versions stops at 1.34 (`aquasecurity/kube-bench` v0.16.0,
+  `cfg/config.yaml:298-300`). The test names it, so that a new release
+  changes the benchmark in a pull request and not unseen. It runs `node` on both nodes, `master` and `etcd` on the control plane;
+  `controlplane` and `policies` judge what a cluster holds, not its nodes.
+  Its node checks look for the kubelet configuration at kubeadm's paths,
+  which we keep ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)). Its checks
+  call `/bin/ps` and its like (`cmd/util.go:87`), which a node does not
+  have: the test gives it a `/bin` of its own, in a mount namespace.
+  `tests/checkers/kube-bench.toml` lists what fails, as
+  [HARDENING](HARDENING.md#checks) does for the kernel, with one part
+  more: `cluster`, the flags of the API server, the controller manager
+  and the scheduler, which the cluster's kubeadm configuration sets, each
+  with the setting that answers it.
+- **Lynis** (in nixpkgs) runs on the worker of the same test, as a second
+  opinion that does not depend on Debian package databases. Its hardening
+  index is recorded in `tests/checkers/lynis.toml`, and a lower one fails
+  the test, which prints what Lynis suggests. Its findings feed the table
+  above; it is not a benchmark we claim.
+- **`kernel-hardening-checker`**, with its list:
   [HARDENING](HARDENING.md#checks).
+- None of the three is in the released system: the test adds them, and
+  the tools they call, to the store of its nodes.
 - **STIG**: each rule of the Anduril NixOS STIG has a line in
   `docs/CIS.md`: implemented, adapted or waived. The community implementation
   (`nixos-stig-anduril`, no license) is a reference to read, not code to
