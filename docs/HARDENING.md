@@ -36,6 +36,9 @@ what a node never needs is not built (`removed` in `modules/kernel.nix`):
   LLC2, KCM, SMC and RxRPC. Any process makes the kernel load the module
   of a socket family by opening a socket of it (Linux 7.3.10
   `net/socket.c:1656-1657`);
+- links and networks: PPP with PPPoE and PPTP, SLIP, L2TP, HSR, BATMAN and
+  Fibre Channel over Ethernet. VSOCK (virtual machines), Open vSwitch
+  (other CNIs), InfiniBand (RDMA) and Fibre Channel stay;
 - the ways into the kernel of the table's last rows.
 
 modprobe refuses one module that is built, `qrtr`: Wi-Fi drivers of the
