@@ -79,7 +79,7 @@ in
         "rpc_pipefs", "securityfs", "sockfs", "sysfs", "tmpfs", "tracefs", "vfat", "virtiofs", "xfs",
     }
     # By their numbers in `include/linux/socket.h`.
-    FAMILIES = {15: "key", 17: "packet", 24: "pppox", 28: "mpls", 38: "alg", 40: "vsock", 42: "qipcrtr"}
+    FAMILIES = {15: "key", 17: "packet", 28: "mpls", 38: "alg", 40: "vsock", 42: "qipcrtr"}
 
     machine.wait_for_unit("multi-user.target")
 

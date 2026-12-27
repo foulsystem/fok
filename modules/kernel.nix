@@ -176,6 +176,16 @@ let
     TIPC = [ ];
     X25 = [ ];
 
+    # Dial-up links and tunnels, mesh and ring networks, and Fibre Channel
+    # over Ethernet. LIBFCOE takes every FCoE driver with it but Chelsio's.
+    BATMAN_ADV = [ ];
+    HSR = [ ];
+    L2TP = [ "L2TP_" ];
+    LIBFCOE = [ ];
+    PPP = [ "PPP_" ];
+    SCSI_CHELSIO_FCOE = [ ];
+    SLIP = [ "SLIP_" ];
+
     # Every filesystem but the system's own (ext4, XFS, vfat, EROFS), the
     # config drive's (ISO 9660), and those volumes come on: overlay, FUSE,
     # the NFS client, Ceph and 9P.
