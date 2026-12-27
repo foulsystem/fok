@@ -52,11 +52,15 @@ in
         machine.succeed("stat --format %a /etc/kubernetes/seed | grep -qx 600")
         machine.succeed("hostname | grep -qx seeded")
         machine.wait_for_open_port(22)
-        machine.succeed(
-            "install -m 600 ${snakeOilPrivateKey} /root/key",
+        machine.succeed("install -m 600 ${snakeOilPrivateKey} /root/key")
+        ssh = (
             "ssh -i /root/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-            " operator@localhost sudo -n id -u | grep -qx 0",
+            " operator@localhost "
         )
+        machine.succeed(ssh + "sudo -n id -u | grep -qx 0")
+        # `/proc` shows a user its own processes only.
+        users = machine.succeed(ssh + "ps -e -o user= | sort -u")
+        assert users.split() == ["operator"], users
         # Once per instance, not once per boot.
         machine.succeed("grep -c ran /var/lib/runcmd | grep -qx 1")
         served = machine.succeed("ssh-keyscan -t ed25519 localhost | cut -d ' ' -f 2,3")

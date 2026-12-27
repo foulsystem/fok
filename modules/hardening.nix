@@ -36,12 +36,27 @@
     "net.ipv4.conf.*.send_redirects" = 0;
     "net.ipv4.conf.*.accept_source_route" = 0;
     "net.ipv4.conf.*.log_martians" = 1;
+
+    # Loose on the uplinks. Cilium sets `all` to 0, and needs 0 on its own
+    # interfaces: of the patterns that match an interface, systemd-sysctl
+    # applies the last, and NixOS writes them in the order of their names.
+    "net.ipv4.conf.*.rp_filter" = 2;
+    "net.ipv4.conf.all.rp_filter" = 0;
+    "net.ipv4.conf.cilium_*.rp_filter" = 0;
+    "net.ipv4.conf.default.rp_filter" = 2;
+    "net.ipv4.conf.lxc*.rp_filter" = 0;
   };
 
   # The group `kernel.io_uring_group` names (Q6). nixpkgs keeps the numbers
   # below 400 for fixed ones, and its own end at 327
   # (nixos/modules/misc/ids.nix).
   users.groups.io_uring.gid = 390;
+
+  boot.specialFileSystems."/proc".options = [
+    "hidepid=invisible"
+    "gid=${toString config.users.groups.proc.gid}"
+  ];
+  users.groups.proc.gid = 391;
 
   # Without a policy, IPE allows everything: the policy comes with M3 (D40).
   security.lsm = [ "ipe" ];

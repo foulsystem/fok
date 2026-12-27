@@ -228,8 +228,8 @@ Network devices, network kernel modules and network sysctls: 37 controls.
 | 3.3.1.9 | implemented | `net.ipv4.conf.default.accept_redirects` is 0, as on every interface | tests/cluster.nix |
 | 3.3.1.10 | implemented | `net.ipv4.conf.all.secure_redirects` is 0, as on every interface | tests/cluster.nix |
 | 3.3.1.11 | implemented | `net.ipv4.conf.default.secure_redirects` is 0, as on every interface | tests/cluster.nix |
-| 3.3.1.12 | open | | |
-| 3.3.1.13 | open | | |
+| 3.3.1.12 | waived | `net.ipv4.conf.all.rp_filter` is 0: Cilium sets it, and the kernel takes the higher of `all` and the interface's, so 1 would check the pods' interfaces too, where Cilium needs 0 |  |
+| 3.3.1.13 | waived | `net.ipv4.conf.default.rp_filter` is 2, the loose mode, as on the uplinks: the strict one drops the replies of asymmetric routes, which several interfaces and NodePort make |  |
 | 3.3.1.14 | implemented | `net.ipv4.conf.all.accept_source_route` is 0, as on every interface | tests/cluster.nix |
 | 3.3.1.15 | implemented | `net.ipv4.conf.default.accept_source_route` is 0, as on every interface | tests/cluster.nix |
 | 3.3.1.16 | implemented | `net.ipv4.conf.all.log_martians` is 1, as on every interface | tests/cluster.nix |

@@ -44,6 +44,9 @@ let
       image.useDigest = false;
       replicas = 1;
     };
+    # The system sets what its init container would write to the node's
+    # /etc/sysctl.d (docs/HARDENING.md#reverse-path-filtering).
+    sysctlfix.enabled = false;
     # Neither is in the system's images.
     envoy.enabled = false;
     l7Proxy = false;
@@ -53,6 +56,118 @@ let
     helm template cilium ${chart} --namespace kube-system \
       --kube-version ${release.version} --values ${values} > $out
   '';
+
+  # What the test's pods run: a shell, and liburing's examples.
+  probe = pkgs.dockerTools.buildImage {
+    name = "fok.test/probe";
+    tag = "test";
+    copyToRoot = [
+      pkgs.busybox
+      pkgs.liburing.bin
+    ];
+  };
+
+  container = user: script: {
+    name = "probe";
+    image = "fok.test/probe:test";
+    command = [
+      "sh"
+      "-c"
+      script
+    ];
+    securityContext.runAsUser = user;
+  };
+
+  # Whether a user gets an io_uring instance.
+  ioUring =
+    phase: spec:
+    {
+      inherit phase;
+      containers = [ (container 1000 "io_uring-cp /bin/busybox /dev/null") ];
+    }
+    // spec;
+  # The group `kernel.io_uring_group` names, as a cluster's pods write it.
+  member.supplementalGroups = [ 390 ];
+  unconfined.seccompProfile.type = "Unconfined";
+
+  # The specification of each pod of the test, and the phase it ends in.
+  pods = {
+    # A second user of a pod writes to the file of the first in a volume on
+    # disk, and not in a volume in memory, whose directory is sticky
+    # (`fs.protected_regular`, docs/HARDENING.md#sysctls).
+    volumes =
+      let
+        volumeMounts = [
+          {
+            name = "disk";
+            mountPath = "/disk";
+          }
+          {
+            name = "memory";
+            mountPath = "/memory";
+          }
+        ];
+      in
+      {
+        phase = "Succeeded";
+        securityContext.fsGroup = 3000;
+        volumes = [
+          {
+            name = "disk";
+            emptyDir = { };
+          }
+          {
+            name = "memory";
+            emptyDir.medium = "Memory";
+          }
+        ];
+        initContainers = [
+          (
+            container 1000 ''
+              for file in /disk/file /memory/file; do
+                echo first > $file && chmod 666 $file || exit
+              done
+            ''
+            // {
+              name = "first";
+              inherit volumeMounts;
+            }
+          )
+        ];
+        containers = [
+          (
+            container 2000 "echo second >> /disk/file && ! echo second >> /memory/file"
+            // {
+              inherit volumeMounts;
+            }
+          )
+        ];
+      };
+
+    # io_uring is for the members of its group whose seccomp profile allows
+    # it, outside a user namespace (docs/HARDENING.md#sysctls).
+    io-uring = ioUring "Succeeded" { securityContext = member // unconfined; };
+    io-uring-default-profile = ioUring "Failed" { securityContext = member; };
+    io-uring-no-group = ioUring "Failed" { securityContext = unconfined; };
+    io-uring-user-namespace = ioUring "Failed" {
+      hostUsers = false;
+      securityContext = member // unconfined;
+    };
+  };
+  podsManifest = (pkgs.formats.json { }).generate "pods.json" {
+    apiVersion = "v1";
+    kind = "List";
+    items = lib.mapAttrsToList (name: pod: {
+      apiVersion = "v1";
+      kind = "Pod";
+      metadata = { inherit name; };
+      spec = {
+        nodeName = "worker";
+        restartPolicy = "Never";
+      }
+      // removeAttrs pod [ "phase" ];
+    }) pods;
+  };
 
   # What OpenStack attaches to a virtual machine.
   configDrive =
@@ -127,6 +242,8 @@ let
     # The nodes see their own store only, not the host's.
     system.extraDependencies = [
       manifest
+      podsManifest
+      probe
       pkgs.curl
       kubeBench
       lynis
@@ -229,6 +346,23 @@ in
         )
         ready()
 
+    with subtest("pods end as the system's settings say"):
+        worker.succeed("ctr --namespace k8s.io images import ${probe}")
+        control.succeed(KUBECTL + "apply -f ${podsManifest}")
+        control.wait_until_succeeds(
+            KUBECTL + "wait pod --all --timeout=60s"
+            " --for=jsonpath='{.status.containerStatuses[0].state.terminated.reason}'",
+            timeout=SLOW,
+        )
+        ends = ${builtins.toJSON (lib.mapAttrs (_: pod: pod.phase) pods)}
+        for name, phase in ends.items():
+            logs = control.succeed(KUBECTL + f"logs pod/{name}")
+            # A pod that fails is one the kernel refuses an io_uring instance.
+            assert (phase == "Failed") == ("queue_init: Operation not permitted" in logs), (name, logs)
+        ended = json.loads(control.succeed(KUBECTL + "get pods --output json"))
+        phases = {pod["metadata"]["name"]: pod["status"]["phase"] for pod in ended["items"]}
+        assert phases == ends, phases
+
     def report(machine, name, command):
         """What a command prints on a node, as a file of the test's output."""
         path = machine.out_dir / name
@@ -273,17 +407,24 @@ in
             }
         with open("${sysctls nodes.worker}") as file:
             wanted = json.load(file)
+        # A name can be a pattern, of several interfaces. Of the names that
+        # match a key, the last sets it, as with systemd-sysctl: the names are
+        # in their order, and a pattern comes before the keys it matches.
+        expected = {}
         for name, value in wanted.items():
-            # A name can be a pattern, of every interface.
-            values = {key: found[key] for key in fnmatch.filter(found, name)}
+            keys = fnmatch.filter(found, name)
             if name.startswith("net.ipv6."):
                 # IPv6 is off (D15): NixOS sets keys that do not exist.
-                assert values == {}, values
+                assert keys == [], keys
                 continue
-            assert values != {}, name
-            # NixOS sets the first field of `kernel.printk`, which has four.
-            fields = value.split()
-            wrong = {key: got for key, got in values.items() if got.split()[: len(fields)] != fields}
-            assert wrong == {}, (name, value, wrong)
+            assert keys != [], name
+            expected.update(dict.fromkeys(keys, value))
+        # NixOS sets the first field of `kernel.printk`, which has four.
+        wrong = {
+            key: (value, found[key])
+            for key, value in expected.items()
+            if found[key].split()[: len(value.split())] != value.split()
+        }
+        assert wrong == {}, wrong
   '';
 }
