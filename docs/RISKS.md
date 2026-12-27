@@ -94,5 +94,6 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | Kubernetes tag signatures; the cosign identities of `registry.k8s.io` and Cilium images | [SECURITY](SECURITY.md#supply-chain) | M5 |
 | `sbomnix` on our closures | [SECURITY](SECURITY.md#vulnerability-scanning) | M5 |
 | IOMMU strict mode on 25 Gb/s network cards | [HARDENING](HARDENING.md#command-line) | M6 |
+| The time `RESET_ATTACK_MITIGATION` adds to a server's boot: the firmware wipes the memory at every boot | [HARDENING](HARDENING.md#kernel-options) | M6 |
 | No trademark on "fok" in the markets we publish in | [RESEARCH](RESEARCH.md#name) | M8 |
 | `rebuildImage` with NVIDIA's modules | [RESEARCH](RESEARCH.md#nvidia) | Later (NVIDIA flavour) |

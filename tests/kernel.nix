@@ -70,6 +70,17 @@ in
     };
 
   testScript = ''
+    import re
+
+    FILESYSTEMS = {
+        "9p", "autofs", "bpf", "ceph", "cgroup", "cgroup2", "configfs", "devpts", "devtmpfs",
+        "efivarfs", "erofs", "ext2", "ext3", "ext4", "fuse", "fuseblk", "fusectl", "hugetlbfs",
+        "iso9660", "mqueue", "nfs", "nfs4", "overlay", "pipefs", "proc", "pstore", "ramfs",
+        "rpc_pipefs", "securityfs", "sockfs", "sysfs", "tmpfs", "tracefs", "vfat", "virtiofs", "xfs",
+    }
+    # By their numbers in `include/linux/socket.h`.
+    FAMILIES = {15: "key", 17: "packet", 24: "pppox", 28: "mpls", 38: "alg", 40: "vsock", 42: "qipcrtr"}
+
     machine.wait_for_unit("multi-user.target")
 
     with subtest("the kernel is locked down, without IPv6 or debugfs"):
@@ -100,5 +111,37 @@ in
 
     with subtest("legacy iptables tables do not exist"):
         machine.fail("modprobe ip_tables")
+
+    with subtest("the modules CIS names are not built, and modprobe refuses them"):
+        for name in [
+            "atm", "can", "cramfs", "dccp", "firewire-core", "freevxfs", "hfs", "hfsplus",
+            "jffs2", "rds", "sctp", "squashfs", "tipc", "udf", "usb-storage",
+        ]:
+            machine.fail(f"modinfo {name}")
+            machine.succeed(f"grep -Fx 'install {name} /bin/false' /etc/modprobe.d/nixos.conf")
+            machine.succeed(f"grep -Fx 'blacklist {name}' /etc/modprobe.d/nixos.conf")
+        machine.fail("modinfo cfg80211")
+        machine.fail("modinfo bluetooth")
+        machine.fail("systemctl cat bluetooth.service")
+
+    with subtest("qrtr is built, and modprobe refuses it"):
+        machine.succeed("modinfo qrtr")
+        machine.fail("modprobe qrtr")
+        machine.fail("grep -qw qrtr /proc/modules")
+
+    with subtest("no filesystem and no socket family but the kept ones"):
+        # What the kernel loads when a process mounts a filesystem or opens a
+        # socket: the aliases `fs-<name>` and `net-pf-<family>` of its modules.
+        modules = "/run/booted-system/kernel-modules/lib/modules/*"
+        aliases = re.findall(
+            r"(?:^alias |\.alias=)(\S+)",
+            machine.succeed(f"cat {modules}/modules.alias; tr '\\0' '\\n' < {modules}/modules.builtin.modinfo"),
+            re.MULTILINE,
+        )
+        registered = {line.split()[-1] for line in machine.succeed("cat /proc/filesystems").splitlines()}
+        filesystems = registered | {alias[3:] for alias in aliases if alias.startswith("fs-")}
+        families = {int(alias[7:]) for alias in aliases if re.fullmatch(r"net-pf-\d+", alias)}
+        assert filesystems == FILESYSTEMS, sorted(filesystems ^ FILESYSTEMS)
+        assert families == set(FAMILIES), sorted(families ^ set(FAMILIES))
   '';
 }
