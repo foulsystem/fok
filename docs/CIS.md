@@ -69,32 +69,32 @@ hardening, banners and GDM: 90 controls.
 | 1.1.1.9 | implemented | firewire-core is not built, and modprobe refuses it | tests/kernel.nix |
 | 1.1.1.10 | implemented | usb-storage is not built, and modprobe refuses it | tests/kernel.nix |
 | 1.1.1.11 | adapted | The kernel builds no filesystem but those a node uses, where the control has modprobe refuse each: the test holds their list, and one more fails it | tests/kernel.nix |
-| 1.1.2.1.1 | open | | |
-| 1.1.2.1.2 | open | | |
-| 1.1.2.1.3 | open | | |
-| 1.1.2.1.4 | open | | |
-| 1.1.2.2.1 | open | | |
-| 1.1.2.2.2 | open | | |
-| 1.1.2.2.3 | open | | |
-| 1.1.2.2.4 | open | | |
-| 1.1.2.3.1 | open | | |
-| 1.1.2.3.2 | open | | |
-| 1.1.2.3.3 | open | | |
-| 1.1.2.4.1 | open | | |
-| 1.1.2.4.2 | open | | |
-| 1.1.2.4.3 | open | | |
-| 1.1.2.5.1 | open | | |
-| 1.1.2.5.2 | open | | |
-| 1.1.2.5.3 | open | | |
-| 1.1.2.5.4 | open | | |
-| 1.1.2.6.1 | open | | |
-| 1.1.2.6.2 | open | | |
-| 1.1.2.6.3 | open | | |
-| 1.1.2.6.4 | open | | |
-| 1.1.2.7.1 | open | | |
-| 1.1.2.7.2 | open | | |
-| 1.1.2.7.3 | open | | |
-| 1.1.2.7.4 | open | | |
+| 1.1.2.1.1 | implemented | `/tmp` is a tmpfs of its own | tests/disk-image.nix |
+| 1.1.2.1.2 | implemented | `/tmp` is mounted `nodev` | tests/disk-image.nix |
+| 1.1.2.1.3 | implemented | `/tmp` is mounted `nosuid` | tests/disk-image.nix |
+| 1.1.2.1.4 | implemented | `/tmp` is mounted `noexec` | tests/disk-image.nix |
+| 1.1.2.2.1 | implemented | `/dev/shm` is a tmpfs of its own | tests/disk-image.nix |
+| 1.1.2.2.2 | implemented | `/dev/shm` is mounted `nodev` | tests/disk-image.nix |
+| 1.1.2.2.3 | implemented | `/dev/shm` is mounted `nosuid` | tests/disk-image.nix |
+| 1.1.2.2.4 | implemented | `/dev/shm` is mounted `noexec` | tests/disk-image.nix |
+| 1.1.2.3.1 | implemented | `/home` is a partition of its own | tests/disk-image.nix |
+| 1.1.2.3.2 | implemented | `/home` is mounted `nodev` | tests/disk-image.nix |
+| 1.1.2.3.3 | implemented | `/home` is mounted `nosuid` | tests/disk-image.nix |
+| 1.1.2.4.1 | implemented | `/var` is a partition of its own | tests/disk-image.nix |
+| 1.1.2.4.2 | implemented | `/var` is mounted `nodev` | tests/disk-image.nix |
+| 1.1.2.4.3 | implemented | `/var` is mounted `nosuid` | tests/disk-image.nix |
+| 1.1.2.5.1 | implemented | `/var/tmp` is a partition of its own | tests/disk-image.nix |
+| 1.1.2.5.2 | implemented | `/var/tmp` is mounted `nodev` | tests/disk-image.nix |
+| 1.1.2.5.3 | implemented | `/var/tmp` is mounted `nosuid` | tests/disk-image.nix |
+| 1.1.2.5.4 | implemented | `/var/tmp` is mounted `noexec` | tests/disk-image.nix |
+| 1.1.2.6.1 | implemented | `/var/log` is a partition of its own | tests/disk-image.nix |
+| 1.1.2.6.2 | implemented | `/var/log` is mounted `nodev` | tests/disk-image.nix |
+| 1.1.2.6.3 | implemented | `/var/log` is mounted `nosuid` | tests/disk-image.nix |
+| 1.1.2.6.4 | implemented | `/var/log` is mounted `noexec` | tests/disk-image.nix |
+| 1.1.2.7.1 | implemented | `/var/log/audit` is a partition of its own | tests/disk-image.nix |
+| 1.1.2.7.2 | implemented | `/var/log/audit` is mounted `nodev` | tests/disk-image.nix |
+| 1.1.2.7.3 | implemented | `/var/log/audit` is mounted `nosuid` | tests/disk-image.nix |
+| 1.1.2.7.4 | implemented | `/var/log/audit` is mounted `noexec` | tests/disk-image.nix |
 | 1.2.1.1 | open | | |
 | 1.2.1.2 | open | | |
 | 1.2.1.3 | open | | |

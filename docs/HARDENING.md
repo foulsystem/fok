@@ -16,8 +16,8 @@ used (risk R15). When adding a value, name its source in the table.
 
 Built so far: the kernel options, the command line but for the rows of M3
 and M6, the sysctls, `rp_filter`, the options of `/proc`, IPE in `lsm=`
-without a policy, and the [checks](#checks). The mounts and the services
-below come with M2, IPE's policy with M3.
+without a policy, the [mounts](#executable-mounts) and the
+[checks](#checks). The services below come with M2, IPE's policy with M3.
 
 ## Kernel options
 
@@ -303,16 +303,22 @@ flavour declare the paths that run programs
 | Mount | Options | Why |
 |---|---|---|
 | `/`, `/var`, `/home` | `nosuid,nodev,noexec` | Writable volumes ([ARCHITECTURE](ARCHITECTURE.md#disk-layout)); the store is mounted on its own, from the verified image |
-| `/run`, `/dev` | `nosuid,noexec` (and `nodev` on `/run`) | systemd mounts them before reading `/etc/fstab`, then remounts them with its options |
+| `/etc`, `/run`, `/dev`, `/dev/shm` | `nosuid,noexec` (and `nodev`, but on `/dev`) | The initrd and systemd mount them before `/etc/fstab` is read: `systemd-remount-fs.service` remounts them (`modules/hardening.nix`). NixOS cannot hold them in `fileSystems`: every volume's device is below `/dev`, which would have to be mounted before `/` |
+| `/run/user/<uid>`, `/run/keys`, `/dev/hugepages` | `nosuid,nodev,noexec` | Each is a mount of its own, which the options of `/run` and `/dev` do not reach |
 | `/var/lib/containerd` | exec, `suid` | Container images run programs, some set-user-ID |
-| `/var/lib/cloud/instances` | exec | cloud-init runs only executable files, from `scripts` below it, Cluster API's `kubeadm` commands among them (to verify, M2). Not `/var/lib/cloud/instance/scripts`: `instance` is a link cloud-init makes on first boot, and a mount below it would put a directory in its place |
+| `/var/lib/cloud/instances` | exec | cloud-init runs only executable files, from `scripts` below it, Cluster API's `kubeadm` commands among them. Not `/var/lib/cloud/instance/scripts`: `instance` is a link cloud-init makes on first boot, and a mount below it would put a directory in its place |
+| `/var/tmp/cloud-init` | exec | cloud-init's temporary programs. Without it `growpart` fails, and the user data's commands never run; udhcpc, the first DHCP client of nixpkgs' patch, runs a script from there (`cloudinit/net/dhcp.py:1013-1031`, 26.2). The mount makes it root's alone, where cloud-init would let every user write (`cloudinit/temp_utils.py:45-47`) |
 | `/var/lib/kubelet` | exec, `dev` | Volumes of pods, `emptyDir` included, are bind mounts of this directory: a `noexec` here applies inside containers too. Block volumes need `dev` |
 | `/opt/cni/bin` | exec | Cilium installs its plugin there ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)) |
 | `/run/wrappers` | exec, `suid` | NixOS's `sudo` and other set-user-ID wrappers (D28); NixOS mounts it as its own tmpfs |
 
 Each other exception is a bind mount of the directory on itself with its own
-options. The list is completed from the cluster test: a program that fails to start on a `noexec` mount is
-added with its reason, or moved.
+options. `tests/disk-image.nix` and `tests/cluster.nix` compare the writable
+mounts programs can run from with this list, and try a program in each
+exception and in the directories around them. The root filesystems of
+running containers, below `/run/containerd`, are not in it: containerd
+mounts them. `noexec` does not stop a script given to an interpreter of the
+store.
 
 ## Services
 

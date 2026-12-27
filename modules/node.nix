@@ -69,6 +69,26 @@
     };
   };
 
+  # cloud-init runs the user data's commands from a file below the first, and
+  # its own temporary programs, udhcpc's script among them, from the second
+  # (docs/HARDENING.md#executable-mounts).
+  fileSystems =
+    lib.genAttrs
+      [
+        "/var/lib/cloud/instances"
+        "/var/tmp/cloud-init"
+      ]
+      (path: {
+        device = path;
+        fsType = "none";
+        options = [
+          "bind"
+          "nodev"
+          "nosuid"
+          "exec"
+        ];
+      });
+
   # cloud-init writes the rules of the users it adds there.
   security.sudo.extraConfig = "@includedir /etc/sudoers.d";
 }

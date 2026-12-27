@@ -37,10 +37,12 @@ let
   label = path: "fok-" + (if path == "/" then "root" else name path);
   name = path: lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" path);
 
-  # noexec, with its exceptions, comes with D41.
+  # The directories that run programs are bind mounts of their own
+  # (docs/HARDENING.md#executable-mounts).
   options = [
     "nodev"
     "nosuid"
+    "noexec"
   ];
 in
 {
