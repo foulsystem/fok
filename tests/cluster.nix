@@ -349,9 +349,11 @@ in
     with subtest("pods end as the system's settings say"):
         worker.succeed("ctr --namespace k8s.io images import ${probe}")
         control.succeed(KUBECTL + "apply -f ${podsManifest}")
+        # A pod keeps the phase `Running` for a while after its container ends.
         control.wait_until_succeeds(
-            KUBECTL + "wait pod --all --timeout=60s"
-            " --for=jsonpath='{.status.containerStatuses[0].state.terminated.reason}'",
+            "running=$(" + KUBECTL + "get pods --output name"
+            " --field-selector status.phase!=Succeeded,status.phase!=Failed)"
+            ' && test -z "$running"',
             timeout=SLOW,
         )
         ends = ${builtins.toJSON (lib.mapAttrs (_: pod: pod.phase) pods)}
