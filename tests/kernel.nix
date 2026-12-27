@@ -141,6 +141,10 @@ in
         registered = {line.split()[-1] for line in machine.succeed("cat /proc/filesystems").splitlines()}
         filesystems = registered | {alias[3:] for alias in aliases if alias.startswith("fs-")}
         families = {int(alias[7:]) for alias in aliases if re.fullmatch(r"net-pf-\d+", alias)}
+        # Built on amd64 for RAS_CEC, but `debugfs=off` keeps the kernel from
+        # registering it: nothing can mount it.
+        assert "debugfs" not in registered
+        filesystems.discard("debugfs")
         assert filesystems == FILESYSTEMS, sorted(filesystems ^ FILESYSTEMS)
         assert families == set(FAMILIES), sorted(families ^ set(FAMILIES))
   '';
