@@ -190,7 +190,7 @@ own fixed value, so partition identifiers are not those of every other
 NixOS image (`nixos/modules/image/repart-image.nix:179-181`). On first
 boot, `systemd-repart` in the initrd grows the root and creates the
 `/var`, `/var/lib/etcd`, `/var/tmp`, `/var/log`, `/var/log/audit` and
-`/home` partitions, with the bare metal mount options (`noexec` from M2) and `/tmp` as tmpfs, in
+`/home` partitions, with the bare metal mount options and `/tmp` as tmpfs, in
 the remaining space (`boot.initrd.systemd.repart`). Their labels start
 with `fok-`, since a label is looked up on every attached volume (R29).
 Their mounts wait for the partition labels, and `systemd-repart` formats

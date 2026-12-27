@@ -1,5 +1,6 @@
 # The disk image boots by itself: its store is under dm-verity, and the first
-# boot grows the root and creates the other partitions before mounting them.
+# boot grows the root and creates the other partitions before mounting them. No
+# program runs from what it can write to, but for the listed exceptions (D41).
 { lib, ... }:
 
 let
@@ -23,7 +24,9 @@ in
       import subprocess
 
       ${fromImage.createDisk "machine" nodes.machine}
+      ${fromImage.mounts}
 
+      CLOUD_INIT = ["/var/lib/cloud/instances", "/var/tmp/cloud-init"]
       CREATED = ["/var", "/var/lib/etcd", "/var/tmp", "/var/log", "/var/log/audit", "/home"]
 
       def check():
@@ -39,7 +42,17 @@ in
               ).split()
               label = machine.succeed(f"lsblk --noheadings --nodeps --output PARTLABEL {source}").strip()
               assert label == name, f"{path} is on {source}, labelled {label}"
-              assert {"nodev", "nosuid"} <= set(options.split(",")), f"{path}: {options}"
+              assert {"nodev", "nosuid", "noexec"} <= set(options.split(",")), f"{path}: {options}"
+          for path in ["/tmp", "/dev/shm"]:
+              fstype, options = machine.succeed(
+                  f"findmnt --noheadings --output FSTYPE,OPTIONS {path}"
+              ).split()
+              assert fstype == "tmpfs", f"{path} is {fstype}"
+              assert {"nodev", "nosuid", "noexec"} <= set(options.split(",")), f"{path}: {options}"
+          # What a user's login mounts.
+          machine.succeed("systemctl start user-runtime-dir@0.service")
+          machine.succeed("mountpoint /run/user/0")
+          check_mounts(machine, {"/run/wrappers", *CLOUD_INIT})
           failed = machine.succeed("systemctl --failed --no-legend --plain").strip()
           assert failed == "", failed
           return machine.succeed("lsblk --noheadings --list --output PARTLABEL,PARTUUID,SIZE /dev/vda")
@@ -51,6 +64,18 @@ in
           assert size > 3500, f"the root did not grow: {size} MiB"
           for path in CREATED:
               machine.succeed(f"touch {path}/kept")
+
+      with subtest("a program runs from the exceptions only"):
+          check_programs(
+              machine,
+              runs=CLOUD_INIT,
+              refused=["/root", "/etc", "/run", "/run/user/0", "/dev", "/dev/shm", "/tmp"] + CREATED,
+          )
+
+          # Only root writes where programs run.
+          for path in CLOUD_INIT:
+              mode = machine.succeed(f"stat --format '%U %a' {path}").strip()
+              assert mode == "root 755", (path, mode)
 
       with subtest("a reboot changes nothing"):
           machine.shutdown()

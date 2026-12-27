@@ -65,11 +65,41 @@ in
       "vm.panic_on_oom" = 0;
     };
 
+    # Where containers' programs and files are
+    # (docs/HARDENING.md#executable-mounts).
+    fileSystems =
+      lib.mapAttrs
+        (path: options: {
+          device = path;
+          fsType = "none";
+          options = [ "bind" ] ++ options;
+        })
+        {
+          "/var/lib/containerd" = [
+            "nodev"
+            "suid"
+            "exec"
+          ];
+          "/var/lib/kubelet" = [
+            "dev"
+            "nosuid"
+            "exec"
+          ];
+          "/opt/cni/bin" = [
+            "nodev"
+            "nosuid"
+            "exec"
+          ];
+        };
+
     # etcd has its own volume (D37), and kubeadm refuses a directory that is not
     # empty: remove what mkfs.ext4 left there.
     systemd.tmpfiles.rules = [
       "d /var/lib/etcd 0700 root root"
       "r /var/lib/etcd/lost+found"
+      # The mode kubeadm gives it, when it is not a mount already there
+      # (cmd/kubeadm/app/phases/kubelet/config.go:214, v1.36.8).
+      "d /var/lib/kubelet 0700 root root"
     ];
 
     # Cilium's host firewall is the node's (D29).

@@ -82,7 +82,6 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | systemd's veritysetup generator opening LVM volumes inside LUKS from `systemd.verity_usr_data=` and `systemd.verity_usr_hash=`, and the store bind mounted from `/usr/nix/store` (R21) | [SECURITY](SECURITY.md#store-integrity) | M3 |
 | `panic-on-corruption` passed through `systemd.verity_usr_options=` | [SECURITY](SECURITY.md#store-integrity) | M3 |
 | An EROFS store image identical across two builds | [BUILD](BUILD.md#signing) | M3 |
-| cloud-init `runcmd` scripts run under D41's `noexec` `/var` | [HARDENING](HARDENING.md#executable-mounts) | M2 |
 | IPE's policy accepted from our certificate embedded in the kernel; switching it to permissive under `lockdown=integrity`; modules loaded as files (`finit_module` with in-kernel decompression of nixpkgs' compressed modules), since one passed through `init_module` has no file and the policy refuses it | [HARDENING](HARDENING.md#module-loading-policy) | M3 |
 | containerd loading its default AppArmor profile once `apparmor_parser` is on its PATH | [SECURITY](SECURITY.md#apparmor) | M2 |
 | An audit watch on a file of the `/etc` overlay; watches kept for tasks with no login session (R25) | [SECURITY](SECURITY.md#audit) | M2 |

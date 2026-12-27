@@ -1,8 +1,12 @@
 # The sysctls of every node and its security modules, each with its source in
-# docs/HARDENING.md#sysctls. The kubelet's are in kubernetes.nix, the kernel's
-# options and command line in kernel.nix.
-{ config, ... }:
+# docs/HARDENING.md#sysctls, and the mounts systemd makes. The kubelet's sysctls
+# are in kubernetes.nix, the kernel's options and command line in kernel.nix.
+{ config, pkgs, ... }:
 
+let
+  remount =
+    options: path: "${pkgs.util-linux}/bin/mount --options remount,bind,noexec,${options} ${path}";
+in
 {
   boot.kernel.sysctl = {
     "kernel.unprivileged_bpf_disabled" = 1;
@@ -57,6 +61,31 @@
     "gid=${toString config.users.groups.proc.gid}"
   ];
   users.groups.proc.gid = 391;
+
+  # No program runs from the mounts systemd and the initrd make
+  # (docs/HARDENING.md#executable-mounts). Not in `fileSystems`: every volume's
+  # device is below /dev, which NixOS would have to mount before /, and systemd
+  # applies no option to /etc once it is mounted.
+  systemd.services.systemd-remount-fs.serviceConfig.ExecStartPost = [
+    (remount "nosuid" "/dev")
+    (remount "nodev,nosuid" "/dev/shm")
+    (remount "nodev,nosuid" "/etc")
+    (remount "nodev,nosuid" "/run")
+  ];
+  boot.specialFileSystems."/run/keys".options = [ "noexec" ];
+  # systemd's options (units/dev-hugepages.mount, v262.2), and noexec.
+  systemd.units."dev-hugepages.mount" = {
+    overrideStrategy = "asDropin";
+    text = ''
+      [Mount]
+      Options=nosuid,nodev,noexec
+    '';
+  };
+  # A tmpfs for each user who logs in.
+  systemd.services."user-runtime-dir@" = {
+    overrideStrategy = "asDropin";
+    serviceConfig.ExecStartPost = remount "nodev,nosuid" "/run/user/%i";
+  };
 
   # Without a policy, IPE allows everything: the policy comes with M3 (D40).
   security.lsm = [ "ipe" ];

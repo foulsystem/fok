@@ -43,6 +43,10 @@ let
     operator = {
       image.useDigest = false;
       replicas = 1;
+      # It deletes a CoreDNS pod whose endpoint is not back after a reboot, and
+      # the new one can start on the worker
+      # (operator/unmanagedpods/controller.go:136-202, v1.20.6).
+      unmanagedPodWatcher.restart = false;
     };
     # The system sets what its init container would write to the node's
     # /etc/sysctl.d (docs/HARDENING.md#reverse-path-filtering).
@@ -65,6 +69,7 @@ let
       pkgs.busybox
       pkgs.liburing.bin
     ];
+    config.Volumes."/image-volume" = { };
   };
 
   container = user: script: {
@@ -143,6 +148,35 @@ let
           )
         ];
       };
+
+    # Programs run from the volumes of a pod and from those of its image
+    # (docs/HARDENING.md#executable-mounts).
+    programs = {
+      phase = "Succeeded";
+      volumes = [
+        {
+          name = "pod";
+          emptyDir = { };
+        }
+      ];
+      containers = [
+        (
+          container 0 ''
+            for volume in /pod-volume /image-volume; do
+              cp /bin/busybox $volume/ && $volume/busybox true || exit
+            done
+          ''
+          // {
+            volumeMounts = [
+              {
+                name = "pod";
+                mountPath = "/pod-volume";
+              }
+            ];
+          }
+        )
+      ];
+    };
 
     # io_uring is for the members of its group whose seccomp profile allows
     # it, outside a user namespace (docs/HARDENING.md#sysctls).
@@ -277,6 +311,7 @@ in
 
     ${fromImage.createDisk "control" nodes.control}
     ${fromImage.createDisk "worker" nodes.worker}
+    ${fromImage.mounts}
 
     SLOW = timedelta(hours=1)
     KUBECTL = "kubectl --kubeconfig /etc/kubernetes/admin.conf "
@@ -364,6 +399,19 @@ in
         ended = json.loads(control.succeed(KUBECTL + "get pods --output json"))
         phases = {pod["metadata"]["name"]: pod["status"]["phase"] for pod in ended["items"]}
         assert phases == ends, phases
+
+    with subtest("a program runs from the exceptions only"):
+        exceptions = {
+            "/opt/cni/bin",
+            "/run/wrappers",
+            "/var/lib/cloud/instances",
+            "/var/lib/containerd",
+            "/var/lib/kubelet",
+            "/var/tmp/cloud-init",
+        }
+        for machine in [control, worker]:
+            check_mounts(machine, exceptions, containers=["/run/containerd"])
+            check_programs(machine, runs=exceptions, refused=["/root", "/run", "/var", "/var/tmp"])
 
     def report(machine, name, command):
         """What a command prints on a node, as a file of the test's output."""
