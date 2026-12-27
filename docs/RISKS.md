@@ -83,10 +83,6 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | `panic-on-corruption` passed through `systemd.verity_usr_options=` | [SECURITY](SECURITY.md#store-integrity) | M3 |
 | An EROFS store image identical across two builds | [BUILD](BUILD.md#signing) | M3 |
 | cloud-init `runcmd` scripts run under D41's `noexec` `/var` | [HARDENING](HARDENING.md#executable-mounts) | M2 |
-| The `rp_filter` values after Cilium and systemd have run | [HARDENING](HARDENING.md#reverse-path-filtering) | M2 |
-| `/proc` with `hidepid=invisible` under systemd and cgroups version 2 | [HARDENING](HARDENING.md#proc) | M2 |
-| `fs.protected_regular=2` with kubelet volume directories | [HARDENING](HARDENING.md#sysctls) | M2 |
-| The `io_uring` group from a pod with `hostUsers: false` | [HARDENING](HARDENING.md#sysctls) | M2 |
 | IPE's policy accepted from our certificate embedded in the kernel; switching it to permissive under `lockdown=integrity`; modules loaded as files (`finit_module` with in-kernel decompression of nixpkgs' compressed modules), since one passed through `init_module` has no file and the policy refuses it | [HARDENING](HARDENING.md#module-loading-policy) | M3 |
 | containerd loading its default AppArmor profile once `apparmor_parser` is on its PATH | [SECURITY](SECURITY.md#apparmor) | M2 |
 | An audit watch on a file of the `/etc` overlay; watches kept for tasks with no login session (R25) | [SECURITY](SECURITY.md#audit) | M2 |

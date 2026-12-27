@@ -97,7 +97,7 @@ Every node:
 | `kernel.kptr_restrict` | 2 | KSPP (STIG and nixpkgs: 1) | Root's tools (bpftool, perf, Tetragon) lose kernel symbols |
 | `kernel.dmesg_restrict` | 1 | CIS, KSPP | |
 | `kernel.yama.ptrace_scope` | 2 | KSPP asks 3 | 3 forbids root too, permanently: no debugger in debug containers, no CRIU |
-| `kernel.io_uring_disabled`, `kernel.io_uring_group` | 1, 390: our `io_uring` group | kernel-hardening-checker asks 2 | Q6: only members of that group (or `CAP_SYS_ADMIN`) create io_uring instances; a pod that needs it (PostgreSQL's `io_method=io_uring`) adds 390 to `securityContext.supplementalGroups`. The kernel reads the group in the initial user namespace (Linux 7.3.10 `io_uring/io_uring.c:3224-3244`), so with `hostUsers: false` it must map into the pod's: to verify, M2. nixpkgs keeps the numbers below 400 for fixed groups, and its own end at 327 (`nixos/modules/misc/ids.nix`) |
+| `kernel.io_uring_disabled`, `kernel.io_uring_group` | 1, 390: our `io_uring` group | kernel-hardening-checker asks 2 | Q6: only members of that group (or `CAP_SYS_ADMIN`) create io_uring instances; what a pod needs for it is [below](#what-two-of-them-ask-of-pods). nixpkgs keeps the numbers below 400 for fixed groups, and its own end at 327 (`nixos/modules/misc/ids.nix`) |
 | `kernel.perf_event_paranoid` | 3 | KSPP | Privileged agents (Cilium, Hubble) unaffected |
 | `kernel.sysrq` | 0 | kernel-hardening-checker | systemd's default is 16 |
 | `kernel.warn_limit` | 100 | kernel-hardening-checker | KSPP's 1 would let one driver warning reboot a node. `oops_limit` is left alone: `panic_on_oops=1` already panics on the first oops |
@@ -107,7 +107,7 @@ Every node:
 | `vm.mmap_min_addr` | 65536 | KSPP | |
 | `dev.tty.ldisc_autoload` | 0 | KSPP | No loading of line discipline modules on demand |
 | `dev.tty.legacy_tiocsti` | 0 | KSPP | No keystroke injection into a parent terminal (`TIOCSTI`); nixpkgs builds `LEGACY_TIOCSTI=n` since 6.2 (`pkgs/os-specific/linux/kernel/common-config.nix:1482`) |
-| `fs.protected_fifos`, `fs.protected_regular` | 2 | KSPP | systemd sets 1. With kubelet volume directories: to verify, M2 |
+| `fs.protected_fifos`, `fs.protected_regular` | 2 | KSPP | systemd sets 1. In the volumes of a pod: [below](#what-two-of-them-ask-of-pods) |
 | `fs.protected_symlinks`, `fs.protected_hardlinks` | 1 | CIS, KSPP | |
 | `fs.suid_dumpable` | 0 | CIS | No core dumps |
 | `kernel.randomize_va_space` | 2 | CIS, STIG | |
@@ -127,13 +127,43 @@ The values are in `modules/hardening.nix`, kubelet's in
 `modules/kubernetes.nix`. The cluster test reads every sysctl the system
 sets back from the worker, once Cilium runs (`tests/cluster.nix`).
 
+### What two of them ask of pods
+
+Each case below is a pod of the cluster test (`tests/cluster.nix`).
+
+- **`io_uring`**: a pod that needs it (PostgreSQL's
+  `io_method=io_uring`) adds 390 to `securityContext.supplementalGroups`,
+  and takes a seccomp profile that allows `io_uring_setup`,
+  `io_uring_enter` and `io_uring_register`. containerd's default profile
+  refuses them since 2.0 (`a48ddf4a2`; v2.4.1
+  `contrib/seccomp/seccomp_default_test.go:9-15`), and kubelet
+  `seccompDefault: true` gives that profile to every pod. With the group
+  and without such a profile, or with the profile and without the group,
+  the pod gets "Operation not permitted".
+- **`io_uring` with `hostUsers: false`**: refused, whatever the pod's
+  groups. The kernel reads the group in the initial user namespace (Linux
+  7.3.10 `io_uring/io_uring.c:3224-3244`), and the kubelet gives such a
+  pod 65536 identifiers of its own (Kubernetes v1.36.8
+  `pkg/kubelet/userns/userns_manager.go:50`): the pod's 390 is another
+  group on the host.
+- **`fs.protected_regular`**: in a sticky directory that others can
+  write, a process opens with `O_CREAT` only its own files and those of
+  the directory's owner (Linux 7.3.10 `fs/namei.c:1416-1457`). An
+  `emptyDir` on disk is not sticky (mode 0777, Kubernetes v1.36.8
+  `pkg/volume/emptydir/empty_dir.go:51`): a second user of the pod appends
+  to the file of the first. An `emptyDir` in memory is: its tmpfs keeps
+  the kernel's default mode, 1777 (`empty_dir.go:318-341`, Linux 7.3.10
+  `mm/shmem.c:5381`), and there the second user gets "Permission denied".
+  systemd's value, 1, already refuses it, since everyone can write that
+  directory; 2 adds the sticky directories only a group can write.
+
 ## Reverse path filtering
 
 The kernel uses the higher of `conf.all` and
 the interface's value, and Cilium sets `conf.all` to 0 at start and every
 10 minutes after (`pkg/datapath/loader/base.go:301`,
 `pkg/datapath/linux/sysctl/cell.go:65-69`, v1.20.6), and 0 on its own
-interfaces. The values on a running node: to verify, M2.
+interfaces.
 
 | Interfaces | `rp_filter` | Why |
 |---|---|---|
@@ -141,9 +171,22 @@ interfaces. The values on a running node: to verify, M2.
 | `default`, uplinks | 2 (loose) | Spoofed sources dropped; asymmetric routes allowed (several interfaces, NodePort replies) |
 | `lxc*`, `cilium_*` | 0 | Cilium's datapath redirects packets a check would drop |
 
-- Cilium's Helm chart writes these lines into the host's `/etc/sysctl.d`
-  from a privileged, unconfined init container (`sysctlfix`). We ship
-  the same file in the system and set `sysctlfix.enabled=false`.
+- The system writes 2 for the pattern of every interface, then 0 for
+  `lxc*` and `cilium_*`: of the patterns that match an interface,
+  systemd-sysctl applies the last (systemd v262.2
+  `src/sysctl/sysctl.c:215-236`), and NixOS writes them in the order of
+  their names. udev runs it again for each new interface
+  (`rules.d/99-systemd.rules.in:68-69`), so a pod's interface gets its 0
+  when it appears. `all` and `default` are written in full, which no
+  pattern changes.
+- Cilium's Helm chart writes the 0 of `all`, `lxc*` and `cilium_*` into
+  the host's `/etc/sysctl.d` from a privileged init container
+  (`sysctlfix`, `tools/sysctlfix/main.go:27-49`). The system holds them,
+  so a cluster sets `sysctlfix.enabled=false`.
+- Read back from the worker of the cluster test, with Cilium running and
+  `sysctlfix` off: 0 on `all`, `cilium_host`, `cilium_net`,
+  `cilium_vxlan` and `lxc_health`; 2 on `default`, `eth0`, `eth1` and
+  `lo`.
 - NixOS's firewall would add its own reverse path check on every
   interface, pods' included (`networking.firewall.checkReversePath`,
   default `loose`): the firewall is off on nodes (D29), the sysctls
@@ -152,17 +195,26 @@ interfaces. The values on a running node: to verify, M2.
 
 ## `/proc`
 
-Mounted `hidepid=invisible` with a `proc` group of fixed
-number (`boot.specialFileSystems."/proc".options`), so an unprivileged
-host user sees only its own processes, their arguments and environment
-included. Since Linux 5.8 each `/proc` mount has its own options, so
-containers' `/proc` is unaffected. NixOS removed its
-`security.hideProcessInformation` module because "the underlying
-machinery is broken when using cgroups-v2"
-(`nixos/modules/rename.nix:143-146`): to verify, M2. Host services that
-read other processes join the group; agents of the cluster reading the
-host's `/proc` add it to `supplementalGroups`
-([ARCHITECTURE](ARCHITECTURE.md#observability)).
+Mounted `hidepid=invisible` with a `proc` group of fixed number, 391
+(`boot.specialFileSystems."/proc".options`), so an unprivileged host user
+sees only its own processes, their arguments and environment included.
+The others are shown to a member of the group and to whoever may trace
+them, root among them (Linux 7.3.10 `fs/proc/base.c:726-743`). Since
+Linux 5.8 each `/proc` mount has its own options, so containers' `/proc`
+is unaffected, and a pod with `hostUsers: false` still mounts its own
+(`tests/cluster.nix`).
+
+NixOS removed its `security.hideProcessInformation` module because "the
+underlying machinery is broken when using cgroups-v2"
+(`nixos/modules/rename.nix:143-146`). Not seen with systemd 262.2. Run
+once on a node: logind opens the session of a user who logs in over SSH,
+and that user's service manager starts. The node test keeps the rest: a
+user added by cloud-init lists its own processes only, and no unit fails
+(`tests/node.nix`). The cluster test forms its cluster as before.
+
+No service of the system needs the group: one that reads other processes
+would join it. Agents of the cluster reading the host's `/proc` add it to
+`supplementalGroups` ([ARCHITECTURE](ARCHITECTURE.md#observability)).
 
 ## Module loading policy
 
