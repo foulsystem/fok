@@ -15,19 +15,36 @@ Values known to break a node are listed with the reason they are not
 used (risk R15). When adding a value, name its source in the table.
 
 Built so far: the kernel options, the command line but for the rows of M3
-and M6, the sysctls but for `rp_filter`, IPE in `lsm=` without a policy,
-and the [checks](#checks), whose lists hold what is not hardened yet.
-`rp_filter`, the options of `/proc`, the mounts and the services below
-come with M2, IPE's policy with M3.
+and M6, the sysctls, `rp_filter`, the options of `/proc`, IPE in `lsm=`
+without a policy, and the [checks](#checks). The mounts and the services
+below come with M2, IPE's policy with M3.
 
 ## Kernel options
 
 Set through `structuredExtraConfig` on nixpkgs' kernel. Besides these,
 what a node never needs is not built (`removed` in `modules/kernel.nix`):
-sound, media, infrared, wireless, most graphics, accelerators, joysticks,
-Thunderbolt, FireWire, Bluetooth, the F2FS, JFS, NTFS3, OCFS2 and UBIFS
-file systems, those CIS lists (cramfs, hfs, hfsplus, jffs2, udf,
-usb-storage; freevxfs is no longer in Linux 7.3), and SCTP, RDS, TIPC ([SECURITY](SECURITY.md#cis-level-2)).
+
+- hardware: sound, media, infrared, wireless, most graphics,
+  accelerators, joysticks, Thunderbolt, FireWire, Bluetooth, USB storage,
+  and the node as a USB device;
+- every filesystem but the system's own (ext4, XFS, vfat, EROFS), the
+  config drive's (ISO 9660), and those volumes come on: overlay, FUSE with
+  virtiofs, the NFS client, Ceph and 9P. Btrfs, SquashFS, CIFS and the NFS
+  server are among those gone, with all that CIS lists
+  ([SECURITY](SECURITY.md#cis-level-2)). The ext4 driver mounts ext2;
+- protocols: SCTP, RDS, TIPC, ATM, CAN, X.25, Phonet, IEEE 802.15.4, NFC,
+  LLC2, KCM, SMC and RxRPC. Any process makes the kernel load the module
+  of a socket family by opening a socket of it (Linux 7.3.10
+  `net/socket.c:1656-1657`);
+- the ways into the kernel of the table's last rows.
+
+modprobe refuses one module that is built, `qrtr`: Wi-Fi drivers of the
+arm64 configuration select it before we turn them off. It also refuses
+the modules CIS names, which are not built: the benchmark's checks read
+modprobe's lines, not the kernel.
+
+`tests/kernel.nix` holds the filesystems and the socket families the
+kernel can mount or load: one more, after an update of nixpkgs, fails it.
 
 | Option | Value | Why |
 |---|---|---|
@@ -36,14 +53,27 @@ usb-storage; freevxfs is no longer in Linux 7.3), and SCTP, RDS, TIPC ([SECURITY
 | `KEXEC`, `KEXEC_FILE` | n | KSPP. No kdump on nodes: a crashed node is replaced, and its panic log is kept in pstore (D36). Removes `kernel.kexec_load_disabled` with it, so `security.protectKernelImage` is not used |
 | `PSTORE`, `EFI_VARS_PSTORE` | y | nixpkgs' default (`pkgs/os-specific/linux/kernel/common-config.nix:1277-1278`); the panic log of D36 (in EFI variables under OVMF and OVHcloud firmware: to verify, M3, M6) |
 | `IA32_EMULATION` (amd64), `COMPAT` | n | KSPP. Breaks 32-bit container images (`linux/386`, `linux/arm`): none expected |
-| `INIT_ON_FREE_DEFAULT_ON`, `SLAB_MERGE_DEFAULT=n`, `DEFAULT_MMAP_MIN_ADDR=65536`, `RANDOMIZE_KSTACK_OFFSET_DEFAULT` | | KSPP, same as the cmdline, so that the default is safe |
+| `INIT_ON_FREE_DEFAULT_ON`, `SLAB_MERGE_DEFAULT=n`, `DEFAULT_MMAP_MIN_ADDR=65536`, `RANDOMIZE_KSTACK_OFFSET_DEFAULT`, `MODULE_SIG_FORCE`, `LSM`, `X86_INTEL_TSX_MODE_OFF` (amd64) | | KSPP, same as the cmdline, so that the default is safe. `LSM` is `lockdown` then the list of `lsm=` |
+| `UBSAN`, `UBSAN_BOUNDS`, `UBSAN_TRAP` | y | KSPP. An index outside its array stops the kernel, where it would have read or written beside the array. The kubelet asks `kernel.panic_on_oops=1`, so the node then reboots. The bounds only: `UBSAN_BOOL` and `UBSAN_ENUM`, on by default with `UBSAN`, are off |
+| `KSTACK_ERASE` | y | KSPP. The kernel wipes its stack at the end of each system call; its help gives 1% on a kernel build (Linux 7.3.10 `security/Kconfig.hardening:88-107`) |
+| `ZERO_CALL_USED_REGS`, `PAGE_TABLE_CHECK`, `PAGE_TABLE_CHECK_ENFORCED`, `DEBUG_NOTIFIERS`, `DEBUG_SG`, `DEBUG_WX` | y | KSPP |
+| `ARCH_MMAP_RND_BITS` | 32 (amd64), 33 (arm64) | KSPP: the most the architecture has. Programs built with the sanitizers of an old LLVM do not start under it: MemorySanitizer runs itself again without randomisation only since `llvm/llvm-project` `58f7251820b`, March 2024 |
+| `RESET_ATTACK_MITIGATION` | y | KSPP. The kernel asks the firmware to wipe the memory at the next boot (Linux 7.3.10 `drivers/firmware/efi/libstub/tpm.c:29`). Nothing on the node withdraws the request at shutdown, so the firmware wipes at every boot, which may add time to a server's boot (to verify, M6) |
+| `ARM64_SW_TTBR0_PAN`, `SHADOW_CALL_STACK` (arm64) | y | kernel-hardening-checker |
+| `DEBUG_FS` | n (arm64) | KSPP. On amd64 it stays built for `RAS_CEC`, which takes memory pages with corrected errors out of use and depends on it (Linux 7.3.10 `drivers/ras/Kconfig:36`); `DEBUG_FS_ALLOW_NONE` then refuses every file and mount (`fs/debugfs/inode.c:38,368,907`) |
 | `CGROUP_FAVOR_DYNMODS` | y | Our Fedora CoreOS node image: container starts otherwise serialize on a cgroup lock |
 | `USER_NS`, `IO_URING`, `INET_DIAG`, `KPROBES`, `FTRACE`, `KALLSYMS`, `MODULES`, `BPF_SYSCALL` | kept | Kubernetes user namespaces, workloads (Q6), Cilium's socket load balancer, eBPF tracing (Cilium, Tetragon), module loading after boot |
 | `WIREGUARD`, `DM_VERITY`, `EROFS_FS` | kept, as modules | Cilium's encryption between nodes ([ARCHITECTURE](ARCHITECTURE.md#network)); the store image ([SECURITY](SECURITY.md#store-integrity)) |
 | `XFS_FS`, `NFS_FS`, `ISCSI_TCP`, `BLK_DEV_RBD`, `BLK_DEV_NBD`, `DM_CRYPT` | kept, as modules | Storage drivers (CSI) mount network volumes with them (D37) |
 | `NETFILTER_XTABLES_LEGACY` | n | nixpkgs' default on 7.3. Legacy iptables, ebtables and arptables tables are not built; `xt_*` and `NFT_COMPAT` stay for `iptables-nft` and Cilium |
 | `STATIC_USERMODEHELPER` | kept off | Needs a helper binary we do not have; waived |
-| `CFI_CLANG`, `RANDSTRUCT` | later | Need a Clang-built kernel; nixpkgs builds with GCC |
+| `CFI_CLANG`, `ARM64_BTI_KERNEL` | not set | Need a Clang-built kernel; nixpkgs builds with GCC |
+| `RANDSTRUCT` | not set | BTF, which Cilium's programs need, cannot be built with it (Linux 7.3.10 `lib/Kconfig.debug:401`) |
+| `DEVMEM`, `DEVPORT`, `X86_MSR`, `X86_CPUID`, `X86_IOPL_IOPERM`, `MODIFY_LDT_SYSCALL`, `X86_VSYSCALL_EMULATION`, `ACPI_TABLE_UPGRADE`, `ACPI_CONFIGFS`, `EFI_CUSTOM_SSDT_OVERLAYS`, `LDISC_AUTOLOAD`, `LEGACY_PTYS`, `N_GSM`, `STAGING`, `STACK_TRACER`, `HWPOISON_INJECT`, `MTD_PHRAM`, `MTD_SLRAM`, `SECURITY_SELINUX`, `SUNRPC_DEBUG`, `BLK_DEV_IO_TRACE`, `BLK_DEV_FD`, `PROVIDE_OHCI1394_DMA_INIT`, `PUNIT_ATOM_DEBUG`, `CORESIGHT` | n | kernel-hardening-checker, and what selects debugfs. Lockdown already refuses several to a process; off removes the code. Without `X86_MSR`, tools that read a processor's registers from a pod (`turbostat`, `rdmsr`) do not work |
+| `BINFMT_MISC`, `KSM`, `MPTCP`, `CHECKPOINT_RESTORE`, `BLK_DEV_UBLK`, `CACHESTAT_SYSCALL`, `ANDROID_BINDER_IPC` | n | kernel-hardening-checker. What workloads lose: images of another architecture run through QEMU, memory shared between virtual machines (KubeVirt), Multipath TCP, the checkpoint of a container, block devices served from user space |
+
+What the checker asks and we keep, each with its reason:
+`tests/checkers/kernel.toml` ([Checks](#checks)).
 
 kubeadm's preflight checks a list of options (`system-validators`):
 every one of them stays.
@@ -60,9 +90,8 @@ or iPXE passes another one: [ARCHITECTURE](ARCHITECTURE.md#boot).
 | `audit=1 audit_backlog_limit=8192` | CIS, STIG | |
 | `ipv6.disable=1` | D15 | |
 | `init_on_free=1 page_alloc.shuffle=1 slab_nomerge randomize_kstack_offset=on` | KSPP | `init_on_alloc` is nixpkgs' default. Cost of `init_on_free`: [RESEARCH](RESEARCH.md#cost-of-init_on_free) |
-| `vsyscall=none` (amd64) | KSPP | |
 | `tsx=off` (amd64) | kernel-hardening-checker | nixpkgs builds `X86_INTEL_TSX_MODE_AUTO` (`pkgs/os-specific/linux/kernel/common-config.nix:1613-1614`), which leaves Intel's transactional memory on where the processor is not known to be vulnerable. No workload is expected to need it |
-| `debugfs=off`, `hash_pointers=always` | KSPP | Cilium runs without debugfs (`tests/cluster.nix`) |
+| `debugfs=off` (amd64), `hash_pointers=always` | KSPP | Cilium runs without debugfs (`tests/cluster.nix`). arm64 does not build debugfs ([Kernel options](#kernel-options)) |
 | `lsm=ipe,landlock,yama,apparmor,bpf` | D5, D40 | Written by NixOS from `security.lsm`, which `security.apparmor` and `modules/hardening.nix` fill (`nixos/modules/security/default.nix:11-45`); the list the kernel reports is asserted (`tests/kernel.nix`). Lockdown is an early security module, active whatever this list. IPE allows everything until it has a policy (Linux 7.3.10 `security/ipe/eval.c:332-336`) |
 | `usrhash=<root hash>`, `systemd.verity_usr_data=`, `systemd.verity_usr_hash=`, `systemd.verity_usr_options=panic-on-corruption` | D26, D36 | nixpkgs adds the hash when it builds the unified kernel image from the store image ([SECURITY](SECURITY.md#store-integrity)); the device paths on bare metal only |
 | `proc_mem.force_override=ptrace` | KSPP asks `never` | `ptrace` keeps debuggers working in debug containers |
@@ -314,8 +343,9 @@ architectures it fails on: `open`, neither fixed nor waived yet, or
 `waived`, with its reason. A failure not listed, or a listed check that no
 longer fails, breaks the build. `scripts/checkers.nu` compares the two
 from the checker's JSON, since the checker exits 0 whatever it finds
-(`kernel_hardening_checker/__init__.py:497-498`, `:510-511`). M2 is done
-when `open` is empty. What is left there is the kernel's options.
+(`kernel_hardening_checker/__init__.py:497-498`, `:510-511`). `open` is
+empty, as M2 asks: a new failure is fixed or waived in the change that
+brings it.
 
 On amd64, seventeen of the waived entries are one parameter: the checker
 wants `mitigations=auto,nosmt` (`kernel_hardening_checker/checks.py:742`),
@@ -324,5 +354,5 @@ or each of sixteen mitigations named (`:629-675`). We keep SMT on
 
 What the checker does not cover is asserted by the tests themselves: the
 lockdown mode and the security modules (`tests/kernel.nix`), every sysctl
-the system sets ([sysctls](#sysctls)). `rp_filter` and the options of
-`/proc` follow with them (M2).
+the system sets ([sysctls](#sysctls)), `rp_filter` and the options of
+`/proc` (`tests/cluster.nix`).

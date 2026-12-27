@@ -58,17 +58,17 @@ hardening, banners and GDM: 90 controls.
 
 | Control | Status | How, or why not | Test |
 |---|---|---|---|
-| 1.1.1.1 | open | | |
-| 1.1.1.2 | open | | |
-| 1.1.1.3 | open | | |
-| 1.1.1.4 | open | | |
-| 1.1.1.5 | open | | |
-| 1.1.1.6 | open | | |
-| 1.1.1.7 | open | | |
-| 1.1.1.8 | open | | |
-| 1.1.1.9 | open | | |
-| 1.1.1.10 | open | | |
-| 1.1.1.11 | open | | |
+| 1.1.1.1 | implemented | cramfs is not built, and modprobe refuses it | tests/kernel.nix |
+| 1.1.1.2 | implemented | Linux 7.3 has no freevxfs, and modprobe refuses the name | tests/kernel.nix |
+| 1.1.1.3 | implemented | hfs is not built, and modprobe refuses it | tests/kernel.nix |
+| 1.1.1.4 | implemented | hfsplus is not built, and modprobe refuses it | tests/kernel.nix |
+| 1.1.1.5 | implemented | jffs2 is not built, and modprobe refuses it | tests/kernel.nix |
+| 1.1.1.6 | waived | containerd mounts every container with overlay |  |
+| 1.1.1.7 | implemented | squashfs is not built, and modprobe refuses it | tests/kernel.nix |
+| 1.1.1.8 | implemented | udf is not built, and modprobe refuses it | tests/kernel.nix |
+| 1.1.1.9 | implemented | firewire-core is not built, and modprobe refuses it | tests/kernel.nix |
+| 1.1.1.10 | implemented | usb-storage is not built, and modprobe refuses it | tests/kernel.nix |
+| 1.1.1.11 | adapted | The kernel builds no filesystem but those a node uses, where the control has modprobe refuse each: the test holds their list, and one more fails it | tests/kernel.nix |
 | 1.1.2.1.1 | open | | |
 | 1.1.2.1.2 | open | | |
 | 1.1.2.1.3 | open | | |
@@ -208,15 +208,15 @@ Network devices, network kernel modules and network sysctls: 37 controls.
 | Control | Status | How, or why not | Test |
 |---|---|---|---|
 | 3.1.1 | implemented | IPv6 is off: `ipv6.disable=1` on the kernel's command line (D15) | tests/kernel.nix |
-| 3.1.2 | open | | |
-| 3.1.3 | open | | |
-| 3.2.1 | open | | |
-| 3.2.2 | open | | |
-| 3.2.3 | open | | |
-| 3.2.4 | open | | |
-| 3.2.5 | open | | |
-| 3.2.6 | open | | |
-| 3.2.7 | open | | |
+| 3.1.2 | implemented | No wireless driver is built | tests/kernel.nix |
+| 3.1.3 | implemented | No Bluetooth: the kernel builds no driver, and the system has no service | tests/kernel.nix |
+| 3.2.1 | implemented | atm is not built, and modprobe refuses it | tests/kernel.nix |
+| 3.2.2 | implemented | can is not built, and modprobe refuses it | tests/kernel.nix |
+| 3.2.3 | implemented | Linux has no dccp since 6.16, and modprobe refuses the name | tests/kernel.nix |
+| 3.2.4 | implemented | rds is not built, and modprobe refuses it | tests/kernel.nix |
+| 3.2.5 | implemented | sctp is not built, and modprobe refuses it | tests/kernel.nix |
+| 3.2.6 | implemented | tipc is not built, and modprobe refuses it | tests/kernel.nix |
+| 3.2.7 | adapted | The kernel builds no socket family but those of the test's list, and one more fails it; modprobe refuses `qrtr`, which arm64's configuration cannot leave out | tests/kernel.nix |
 | 3.3.1.1 | waived | Forwarding stays on: the node routes the traffic of its pods, and kubeadm refuses to start without it |  |
 | 3.3.1.2 | waived | Forwarding stays on: the node routes the traffic of its pods, and kubeadm refuses to start without it |  |
 | 3.3.1.3 | waived | Forwarding stays on: the node routes the traffic of its pods, and kubeadm refuses to start without it |  |
