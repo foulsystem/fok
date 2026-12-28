@@ -1,0 +1,79 @@
+name: reproducible
+
+# Builds the disk image of a node on two runners that share nothing but what cache.nixos.org signed, and fails when they
+# differ (docs/BUILD.md#signing). Weekly, by hand, and when a pull request changes how it is done. It restores no cache:
+# the kernel is built twice.
+on:
+  schedule:
+    - cron: "17 2 * * 0"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/reproducible.yml
+      - scripts/reproducible.nu
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  build:
+    name: build ${{ matrix.runner }}
+    strategy:
+      matrix:
+        runner: [first, second]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      # Nix downloads sources from many hosts, so no job that runs it blocks egress.
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The kernel's build tree may not fit in the 14 GB GitHub guarantees.
+      - name: Make room for the kernel
+        run: |
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache /usr/local/lib/android /usr/share/dotnet
+          df -h /
+      - uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78 # v1.1.1
+        with:
+          installer-version: 2.36.1
+      # Ubuntu denies unprivileged programs a user namespace they can use; systemd-repart builds the disk image in one.
+      - run: sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build
+        run: |
+          image=$(nix build --no-link --print-build-logs --print-out-paths .#image)
+          nix develop --command nu scripts/reproducible.nu record "$image" built
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.runner }}
+          path: built
+          retention-days: 5
+
+  compare:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: built
+      - uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78 # v1.1.1
+        with:
+          installer-version: 2.36.1
+      - name: Compare
+        run: nix develop --command nu scripts/reproducible.nu compare built/first built/second
