@@ -97,8 +97,8 @@ Boot unless a line says so:
 - the node boots on the virtual machine layout and on the bare metal
   layout (R21);
 - a virtual machine boots from its own root with a second disk attached
-  whose partition carries the same label, and what remains of R29 is
-  accepted;
+  whose partition carries the same label, and panics if that disk is a
+  copy of its own (R29);
 - one changed byte in the store image panics the machine, and the panic's
   log is in the next boot's journal (D36);
 - the firmware boots the image from the removable path with no boot
