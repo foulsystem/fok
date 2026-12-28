@@ -557,7 +557,8 @@ read under AppArmor and `hidepid`: to verify, M4.
 
 - Alerts on these are the cluster's. Secure Boot off on a machine that
   has our keys is a security event, not only a failure. A corrupted store
-  panics the machine (D36) and shows in the pstore log.
+  panics the machine (D36); the panic's log is shipped if a later boot works,
+  and stays in the EFI variables if none does.
 - **Replacement on failure** (D30): node-problem-detector sets
   node conditions from the kernel log and the journal (`RaidDegraded`
   from the mdadm `PROGRAM` lines), and the `MachineHealthCheck` lists them

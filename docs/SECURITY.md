@@ -157,7 +157,9 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
 - **The initrd has no shell**: `boot.initrd.systemd.emergencyAccess`
   stays `false` (nixpkgs default: root locked in the initrd), and
   `boot.panic_on_fail` on the cmdline turns any emergency target into a
-  panic, which `panic=10` turns into a reboot (D36; to verify, M3).
+  panic, which `panic=10` turns into a reboot (D36; tested by
+  `tests/disk-image.nix`). A disk or a store that never opens gets there
+  after 90 seconds, systemd's default timeout for a device.
 - **Unsigned files the stub reads from the ESP**: systemd's stub appends
   `*.cred`, `*.raw` and `*.confext.raw` files from the image's
   `.extra.d` directory, and from `\loader\credentials\` and
@@ -205,9 +207,17 @@ nothing in virtual machines (R17):
   dm-integrity is not authenticated); dm-verity does.
 - **A changed block panics the machine** (D36):
   `systemd.verity_usr_options=panic-on-corruption`
-  (`src/veritysetup/veritysetup.c:148-154`; to verify, M3). The panic's
-  log survives in pstore, and the machine reboots into the same image: a
-  corrupted disk panics again, and its node is replaced.
+  (`src/veritysetup/veritysetup.c:154-155`; tested by
+  `tests/disk-image.nix`). The panic's log survives in pstore, and the
+  machine reboots into the same image: a corrupted disk panics again, and
+  its node is replaced. Until then each panic adds records to the EFI
+  variables, which only a boot that succeeds removes. On x86 the kernel
+  refuses a record that would leave less than 5 KiB free (Linux 7.3.10
+  `arch/x86/platform/efi/quirks.c:146`); on arm64 the firmware's limit is
+  the only one (`include/linux/efi.h:727-732`).
+- **A block the disk cannot read does not panic**: the program that reads it
+  gets an I/O error. The kernel has a mode for it
+  (`drivers/md/dm-verity-target.c:636`), and systemd v262.2 no option.
 - **What it covers**: every program, library, module, unit file and
   container image shipped in the system, and the base of `/etc` with D35.
   Not covered: `/etc`'s upper layer (R10), and `/var`.
