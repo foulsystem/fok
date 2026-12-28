@@ -51,6 +51,15 @@ in
 
     ${import ./apparmor.nix}
 
+    # `-n`: the driver talks to the machine over a console, which is the stdin of
+    # its commands. An ssh that reads it can lose the driver's next reply, and
+    # the test then waits forever.
+    ssh = (
+        "ssh -n -i /root/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+        " operator@localhost "
+    )
+
+
     def check():
         machine.wait_for_unit("multi-user.target")
         machine.wait_for_unit("cloud-final.service")
@@ -60,10 +69,6 @@ in
         machine.succeed("hostname | grep -qx seeded")
         machine.wait_for_open_port(22)
         machine.succeed("install -m 600 ${snakeOilPrivateKey} /root/key")
-        ssh = (
-            "ssh -i /root/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-            " operator@localhost "
-        )
         machine.succeed(ssh + "sudo -n id -u | grep -qx 0")
         # `/proc` shows a user its own processes only.
         users = machine.succeed(ssh + "ps -e -o user= | sort -u")
@@ -83,11 +88,6 @@ in
     with subtest("first boot"):
         host_key = check()
         uid = machine.succeed("id -u operator")
-
-    ssh = (
-        "ssh -i /root/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-        " operator@localhost "
-    )
 
     with subtest("sshd's settings"):
         lines = machine.succeed("sshd -T -f /etc/ssh/sshd_config").splitlines()
