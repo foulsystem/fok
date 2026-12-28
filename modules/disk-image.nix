@@ -83,8 +83,10 @@ in
   };
   system.activationScripts.usrbinenv = lib.mkForce "";
 
-  # What a cloud shows of a machine that does not boot.
   boot.kernelParams = [
+    # A corrupted store is not something to run on (D36).
+    "systemd.verity_usr_options=panic-on-corruption"
+    # What a cloud shows of a machine that does not boot.
     "console=tty0"
     "console=${if pkgs.stdenv.hostPlatform.isAarch64 then "ttyAMA0" else "ttyS0"},115200"
   ];
