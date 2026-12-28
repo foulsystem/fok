@@ -212,6 +212,43 @@ let
     }) pods;
   };
 
+  # Benchmark of `bpf_jit_harden` (Q7), to drop.
+  bench = pkgs.dockerTools.buildImage {
+    name = "fok.test/bench";
+    tag = "test";
+    copyToRoot = [ pkgs.netperf ];
+    extraCommands = "mkdir -m 1777 tmp";
+  };
+  benchManifest = (pkgs.formats.json { }).generate "bench.json" {
+    apiVersion = "v1";
+    kind = "List";
+    items =
+      lib.mapAttrsToList
+        (name: nodeName: {
+          apiVersion = "v1";
+          kind = "Pod";
+          metadata = { inherit name; };
+          spec = {
+            inherit nodeName;
+            containers = [
+              {
+                name = "bench";
+                image = "fok.test/bench:test";
+                command = [
+                  "/bin/netserver"
+                  "-D"
+                ];
+              }
+            ];
+          };
+        })
+        {
+          bench-client = "worker";
+          bench-local = "worker";
+          bench-remote = "control";
+        };
+  };
+
   # What OpenStack attaches to a virtual machine.
   configDrive =
     name:
@@ -285,6 +322,9 @@ let
     # The nodes see their own store only, not the host's.
     system.extraDependencies = [
       manifest
+      bench
+      benchManifest
+      pkgs.bpftools
       podsManifest
       probe
       pkgs.curl
@@ -371,6 +411,95 @@ in
             KUBECTL + "--namespace kube-system get daemonsets --output name"
         )
         assert daemonsets.split() == ["daemonset.apps/cilium"], daemonsets
+
+    with subtest("benchmark"):
+        BPFTOOL = "${pkgs.bpftools}/bin/bpftool"
+        for machine in [control, worker]:
+            machine.succeed("ctr --namespace k8s.io images import ${bench}")
+            print("BENCH-CPU " + machine.succeed(
+                "grep -m1 'model name' /proc/cpuinfo; cat /sys/devices/system/cpu/vulnerabilities/spectre_v2"
+            ))
+        # `acpi_pm`, which the nodes run on, leaves the virtual machine at each
+        # read: it would be most of what is measured.
+        for machine in [control, worker]:
+            clock = "/sys/devices/system/clocksource/clocksource0"
+            print("BENCH-CLOCK " + machine.succeed(f"cat {clock}/available_clocksource {clock}/current_clocksource"))
+            machine.succeed(f"echo kvm-clock > {clock}/current_clocksource")
+            now = machine.succeed(f"cat {clock}/current_clocksource").strip()
+            assert now == "kvm-clock", now
+        control.succeed(KUBECTL + "apply -f ${benchManifest}")
+        control.succeed(
+            KUBECTL + "wait --for=condition=Ready pod/bench-client pod/bench-local pod/bench-remote --timeout=300s"
+        )
+        servers = {
+            path: control.succeed(KUBECTL + f"get pod bench-{path} --output jsonpath={{.status.podIP}}").strip()
+            for path in ["local", "remote"]
+        }
+
+        def programs(machine):
+            """Cilium's programs of a node, by identifier."""
+            shown = json.loads(machine.succeed(f"{BPFTOOL} --json prog show"))
+            return {program["id"]: program for program in shown if program["type"] == "sched_cls"}
+
+        def switch(value):
+            """Sets the value, and has Cilium load all its programs again."""
+            old = {machine.name: set(programs(machine)) for machine in [control, worker]}
+            for machine in [control, worker]:
+                machine.succeed(f"echo {value} > /proc/sys/net/core/bpf_jit_harden")
+            control.succeed(KUBECTL + "--namespace kube-system rollout restart daemonset/cilium")
+            control.succeed(KUBECTL + "--namespace kube-system rollout status daemonset/cilium --timeout=600s")
+            for machine in [control, worker]:
+                left = {}
+                for _ in range(60):
+                    now = programs(machine)
+                    left = {i: now[i].get("name") for i in now if i in old[machine.name]}
+                    if now and not left:
+                        break
+                    machine.sleep(5)
+                assert left == {}, (machine.name, left)
+
+        def netperf(path, test, seconds):
+            """Transactions per second, or megabits per second."""
+            status, output = control.execute(
+                KUBECTL + f"exec bench-client -- /bin/netperf -H {servers[path]} -t {test}"
+                f" -l {seconds} -P 0 -- -o THROUGHPUT 2>&1"
+            )
+            last = output.strip().splitlines()[-1] if output.strip() else ""
+            if status != 0 or not re.fullmatch(r"[0-9.]+", last):
+                print(f"BENCH-FAILED {path} {test} {output!r}")
+                return None
+            return float(last)
+
+        for number, value in enumerate([2, 0, 0, 2, 2, 0, 0, 2, 2, 0]):
+            switch(value)
+            jited = sum(program["bytes_jited"] for program in programs(worker).values())
+            row = {"round": number, "harden": value, "programs": len(programs(worker)), "jited": jited}
+            for path in servers:
+                netperf(path, "TCP_RR", 3)
+                row[f"{path}_rr"] = netperf(path, "TCP_RR", 10)
+                row[f"{path}_crr"] = netperf(path, "TCP_CRR", 5)
+                row[f"{path}_stream"] = netperf(path, "TCP_STREAM", 10)
+                # The time the worker spends in the programs, for each request.
+                worker.succeed("echo 1 > /proc/sys/kernel/bpf_stats_enabled")
+                before = programs(worker)
+                rate = netperf(path, "TCP_RR", 8)
+                after = programs(worker)
+                worker.succeed("echo 0 > /proc/sys/kernel/bpf_stats_enabled")
+                spent = sum(
+                    program.get("run_time_ns", 0) - before.get(i, {}).get("run_time_ns", 0)
+                    for i, program in after.items()
+                )
+                runs = sum(
+                    program.get("run_cnt", 0) - before.get(i, {}).get("run_cnt", 0)
+                    for i, program in after.items()
+                )
+                if rate:
+                    row[f"{path}_ns_per_request"] = round(spent / (rate * 8), 1)
+                    row[f"{path}_ns_per_run"] = round(spent / max(runs, 1), 1)
+            assert worker.succeed("cat /proc/sys/net/core/bpf_jit_harden").strip() == str(value)
+            print("BENCH " + json.dumps(row))
+        # A job that passed is not run again, and this one must be.
+        raise AssertionError("benchmark done")
 
     with subtest("the kubelet runs with the system's settings"):
         control.succeed("systemctl is-enabled kubelet.service")
