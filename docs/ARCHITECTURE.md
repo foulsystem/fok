@@ -198,7 +198,8 @@ boot, `systemd-repart` in the initrd grows the root and creates the
 the remaining space (`boot.initrd.systemd.repart`). They are mounted from
 `/dev/disk/fok/`, where a udev rule of ours links the partitions of the boot
 disk only: a label is looked up on every attached volume, and the last disk
-found wins (R29).
+found wins (R29). A node with a copy of its boot disk attached, such as
+another node's disk, panics in the initrd and names both disks in its log.
 Their mounts wait for these links, and `systemd-repart` formats
 a partition before it writes it to the partition table
 (`src/repart/repart.c:8743,8764`, systemd v262.2), so none is mounted too
