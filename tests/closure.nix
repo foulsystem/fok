@@ -1,6 +1,6 @@
 # The node system builds, stops building once it contains an interpreter, a
-# compiler or a package manager it must not have, and its kernel fails no
-# other check than the listed ones.
+# compiler or a package manager it must not have, its services name their
+# capabilities, and its kernel fails no other check than the listed ones.
 { pkgs }:
 
 let
@@ -8,9 +8,9 @@ let
 
   minor = "1.36";
 
-  node =
+  system =
     extra:
-    (pkgs.nixos {
+    pkgs.nixos {
       imports = [
         ../modules/node.nix
         ../modules/kubernetes.nix
@@ -18,7 +18,8 @@ let
       ];
       fok.kubernetes = { inherit minor; };
       environment.systemPackages = extra;
-    }).config;
+    };
+  node = extra: (system extra).config;
 
   refuses =
     package:
@@ -46,6 +47,11 @@ in
   # runs (docs/BUILD.md#github-actions).
   kernel-outputs = keep "kernel-outputs" [ (node [ ]).boot.kernelPackages.kernel ];
   kubernetes-outputs = keep "kubernetes-outputs" ([ kubernetes.package ] ++ kubernetes.images);
+
+  service-capabilities = import ./services.nix {
+    inherit pkgs;
+    system = system [ ];
+  };
 
   # The kernel's configuration and the system's command line, as
   # kernel-hardening-checker judges them (docs/HARDENING.md#checks). The

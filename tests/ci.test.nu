@@ -32,8 +32,9 @@ def "a platform that boots nothing only builds" []: nothing -> nothing {
 }
 
 @test
-def "a platform that boots nothing checks the kernel" []: nothing -> nothing {
-    let jobs = platform-jobs $ARM64 {kernel-hardening: /nix/store/a.drv} | each {|job| $"($job.kind) ($job.name)" }
+def "a platform that boots nothing checks the kernel and the services" []: nothing -> nothing {
+    let checks = {kernel-hardening: /nix/store/a.drv service-capabilities: /nix/store/b.drv}
+    let jobs = platform-jobs $ARM64 $checks | each {|job| $"($job.kind) ($job.name)" }
     assert equal $jobs ["test closure"]
 }
 
