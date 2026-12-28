@@ -34,6 +34,11 @@
         }
       );
 
+      packages = forAllSystems (pkgs: {
+        # The disk image of a virtual machine node, unsigned.
+        inherit ((import ./system.nix { inherit pkgs; }).config.system.build) image;
+      });
+
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShellNoCC {
           packages = [

@@ -8,17 +8,7 @@ let
 
   minor = "1.36";
 
-  system =
-    extra:
-    pkgs.nixos {
-      imports = [
-        ../modules/node.nix
-        ../modules/kubernetes.nix
-        ../modules/disk-image.nix
-      ];
-      fok.kubernetes = { inherit minor; };
-      environment.systemPackages = extra;
-    };
+  system = extraPackages: import ../system.nix { inherit pkgs minor extraPackages; };
   node = extra: (system extra).config;
 
   refuses =
