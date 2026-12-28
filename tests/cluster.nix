@@ -424,6 +424,12 @@ in
             check_mounts(machine, exceptions, containers=["/run/containerd"])
             check_programs(machine, runs=exceptions, refused=["/root", "/run", "/var", "/var/tmp"])
 
+    with subtest("audit records, for a look"):
+        for machine in [control, worker]:
+            print(machine.succeed("grep -ao '^type=[A-Z_0-9]*' /var/log/audit/audit.log | sort | uniq -c | sort -rn; ls -l /var/log/audit; auditctl -s"))
+            print(machine.succeed("grep -a -E '^type=(SYSCALL|BPF|NETFILTER_CFG)' /var/log/audit/audit.log | tail -n 5 || true"))
+            print(machine.succeed("find /var/log -maxdepth 3 -printf '%m %u %g %p\\n' | head -n 60"))
+
     with subtest("AppArmor confines the services"):
         for machine in [control, worker]:
             check_apparmor(machine, ["containerd", "kubelet", "sshd"])
