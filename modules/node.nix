@@ -5,6 +5,7 @@
 {
   imports = [
     ./apparmor.nix
+    ./audit.nix
     ./cis.nix
     ./hardening.nix
     ./kernel.nix
@@ -54,9 +55,6 @@
       PermitRootLogin = "no";
     };
   };
-
-  security.audit.backlogLimit = 8192;
-  security.auditd.enable = true;
 
   services.cloud-init = {
     enable = true;

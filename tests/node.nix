@@ -183,6 +183,82 @@ in
         machine.fail(ssh + "'bash -lic \"TMOUT=0 && echo changed\"' | grep -qx changed")
         machine.fail("test -e /run/wrappers/bin/su")
 
+    with subtest("audit"):
+        def recorded(key, text):
+            machine.wait_until_succeeds(
+                f"ausearch --input-logs --interpret --key {key} | grep -qF -- '{text}'", timeout=60
+            )
+
+        status = machine.succeed("auditctl -s")
+        for setting in ["enabled 2", "failure 1", "backlog_limit 8192", "loginuid_immutable 1"]:
+            assert setting in status, status
+        assert re.search(r"^lost 0$", status, re.M), status
+        print(machine.succeed("auditctl -l"))
+        machine.fail("auditctl -D")
+        machine.succeed("grep -qw audit=1 /proc/cmdline")
+        machine.succeed("grep -qw audit_backlog_limit=8192 /proc/cmdline")
+
+        # A file of the image, replaced twice: its inode changes each time.
+        for name in ["first", "second"]:
+            machine.succeed(ssh + f"'cp /etc/issue {name} && sudo -n cp --remove-destination {name} /etc/issue'")
+            recorded("etc", f"proctitle=cp --remove-destination {name} /etc/issue")
+        for path in ["/etc/hosts", "/etc/passwd", "/etc/shadow", "/etc/sudoers.d/audited", "/etc/pam.d/audited"]:
+            machine.succeed(ssh + f"sudo -n touch {path}")
+            recorded("etc", f"name={path}")
+        machine.succeed("rm /etc/sudoers.d/audited /etc/pam.d/audited")
+        for path in ["/var/log/wtmp", "/var/log/audit/audit.log"]:
+            machine.succeed(ssh + f"sudo -n touch {path}")
+            recorded("logs", f"name={path}")
+        for path in ["/run/faillock/operator", "/run/utmp", "/var/lib/lastlog/lastlog2.db"]:
+            machine.succeed(ssh + f"sudo -n touch {path}")
+            recorded("logins", f"name={path}")
+
+        machine.fail(ssh + "cat /etc/shadow")
+        recorded("access", "name=/etc/shadow")
+        machine.succeed(ssh + "'touch owned && chmod 600 owned && sudo -n chown root owned'")
+        recorded("permissions", "comm=chmod")
+        recorded("permissions", "comm=chown")
+        machine.succeed(ssh + "'touch deleted && mv deleted renamed && rm renamed'")
+        recorded("delete", "comm=mv")
+        recorded("delete", "comm=rm")
+        machine.succeed(ssh + "'mkdir mounted && sudo -n mount -t tmpfs none mounted && sudo -n umount mounted'")
+        recorded("mounts", "comm=mount")
+        recorded("mounts", "comm=umount")
+        machine.succeed(ssh + "'sudo -n date --set \"$(date)\"'")
+        recorded("time", "comm=date")
+        machine.succeed(ssh + "sudo -n hostname seeded")
+        recorded("hostname", "comm=hostname")
+        machine.succeed(ssh + "sudo -n modprobe dummy")
+        recorded("modules", "comm=modprobe")
+        recorded("exec", "proctitle=sudo -n modprobe dummy")
+
+        # What is typed at a prompt, whether or not it runs a command.
+        machine.succeed(f"(sleep 5; echo ': typed-here'; sleep 2; echo exit) | {ssh.replace('ssh ', 'ssh -tt ', 1)}")
+        machine.wait_until_succeeds("aureport --input-logs --tty | grep -q typed-here", timeout=60)
+
+        # Services and pods are not recorded (R25).
+        machine.succeed("touch /etc/by-a-service && rm /etc/by-a-service")
+        machine.fail("grep -F by-a-service /var/log/audit/audit.log")
+
+        logs = machine.succeed("stat --format '%a %U %G' /var/log/audit /var/log/audit/audit.log")
+        assert logs.splitlines() == ["700 root root", "600 root root"], logs
+        config = machine.succeed("stat --dereference --format '%a %U %G' /etc/audit/auditd.conf")
+        assert config.strip() == "444 root root", config
+        tools = machine.succeed(
+            "for tool in auditctl aureport ausearch auditd augenrules;"
+            " do stat --dereference --format '%a %U %G' $(type -P $tool); done"
+        )
+        assert set(tools.splitlines()) == {"555 root root"}, tools
+
+    with subtest("the journal"):
+        machine.succeed("systemctl is-active systemd-journald")
+        machine.fail("systemctl is-active systemd-journald-audit.socket")
+        machine.fail("test -e /etc/systemd/system/systemd-journal-remote.socket")
+        journal = machine.succeed("stat --format '%a %U %G' /var/log/journal /var/log/journal/*/system.journal")
+        assert journal.splitlines() == ["2755 root systemd-journal", "640 root systemd-journal"], journal
+        print(machine.succeed("cat /etc/systemd/journald.conf; find /var/log -printf '%m %u %g %p\\n'"))
+        machine.fail("ss --listening --udp --tcp --numeric | grep -E ':(514|6514|19532) '")
+
     with subtest("a user has a limited number of sessions"):
         sessions = ssh.replace("ssh ", "ssh -f ", 1) + "sleep 600 >/dev/null 2>&1"
         machine.succeed(f"for _ in $(seq 10); do {sessions} || true; done")
