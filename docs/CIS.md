@@ -263,80 +263,80 @@ sshd, sudo, PAM and accounts: 74 controls.
 
 | Control | Status | How, or why not | Test |
 |---|---|---|---|
-| 5.1.1 | open | | |
-| 5.1.2 | open | | |
-| 5.1.3 | open | | |
-| 5.1.4 | open | | |
-| 5.1.5 | open | | |
-| 5.1.6 | open | | |
-| 5.1.7 | open | | |
-| 5.1.8 | open | | |
-| 5.1.9 | open | | |
-| 5.1.10 | open | | |
-| 5.1.11 | open | | |
-| 5.1.12 | open | | |
-| 5.1.13 | open | | |
-| 5.1.14 | open | | |
-| 5.1.15 | open | | |
-| 5.1.16 | open | | |
-| 5.1.17 | open | | |
-| 5.1.18 | open | | |
-| 5.1.19 | open | | |
-| 5.1.20 | open | | |
-| 5.1.21 | open | | |
-| 5.1.22 | open | | |
-| 5.1.23 | open | | |
-| 5.1.24 | open | | |
-| 5.2.1 | open | | |
-| 5.2.2 | open | | |
-| 5.2.3 | open | | |
-| 5.2.4 | open | | |
-| 5.2.5 | open | | |
-| 5.2.6 | open | | |
-| 5.2.7 | open | | |
-| 5.3.1.1 | open | | |
-| 5.3.1.2 | open | | |
-| 5.3.1.3 | open | | |
-| 5.3.1.4 | open | | |
-| 5.3.2.1 | open | | |
-| 5.3.2.2 | open | | |
-| 5.3.2.3 | open | | |
-| 5.3.2.4 | open | | |
-| 5.3.3.1.1 | open | | |
-| 5.3.3.1.2 | open | | |
-| 5.3.3.1.3 | open | | |
-| 5.3.3.2.1 | open | | |
-| 5.3.3.2.2 | open | | |
-| 5.3.3.2.3 | open | | |
-| 5.3.3.2.4 | open | | |
-| 5.3.3.2.5 | open | | |
-| 5.3.3.2.6 | open | | |
-| 5.3.3.2.7 | open | | |
-| 5.3.3.2.8 | open | | |
-| 5.3.3.3.1 | open | | |
-| 5.3.3.3.2 | open | | |
-| 5.3.3.3.3 | open | | |
-| 5.3.3.4.1 | open | | |
-| 5.3.3.4.2 | open | | |
-| 5.3.3.4.3 | open | | |
-| 5.3.3.4.4 | open | | |
-| 5.4.1.1 | open | | |
-| 5.4.1.2 | open | | |
-| 5.4.1.3 | open | | |
-| 5.4.1.4 | open | | |
-| 5.4.1.5 | open | | |
-| 5.4.1.6 | open | | |
-| 5.4.2.1 | open | | |
-| 5.4.2.2 | open | | |
-| 5.4.2.3 | open | | |
-| 5.4.2.4 | open | | |
-| 5.4.2.5 | open | | |
-| 5.4.2.6 | open | | |
-| 5.4.2.7 | open | | |
-| 5.4.2.8 | open | | |
-| 5.4.3.1 | open | | |
-| 5.4.3.2 | open | | |
-| 5.4.3.3 | open | | |
+| 5.1.1 | adapted | Written by the build, owned by root, and read-only. Everyone can read it: it holds no secret | tests/node.nix |
+| 5.1.2 | adapted | NixOS writes one file: there is no `sshd_config.d` | tests/node.nix |
+| 5.1.3 | implemented | `sshd-keygen` creates them for root alone | tests/node.nix |
+| 5.1.4 | implemented | `sshd-keygen` creates them, and root alone writes them | tests/node.nix |
+| 5.1.5 | adapted | No list of users, whose names Cluster API chooses: only those it gives a key can log in, and never root | tests/node.nix |
+| 5.1.6 | implemented | `Banner` | tests/node.nix |
+| 5.1.7 | implemented | NixOS's list: ChaCha20, AES-GCM and AES-CTR | tests/node.nix |
+| 5.1.8 | implemented | `ClientAliveInterval 300`, `ClientAliveCountMax 1` | tests/node.nix |
+| 5.1.9 | implemented | `DisableForwarding yes` | tests/node.nix |
+| 5.1.10 | implemented | OpenSSH's default, or built without it | tests/node.nix |
+| 5.1.11 | implemented | OpenSSH's default | tests/node.nix |
+| 5.1.12 | implemented | OpenSSH's default | tests/node.nix |
+| 5.1.13 | implemented | NixOS's list has no SHA-1 | tests/node.nix |
+| 5.1.14 | implemented | `mlkem768x25519-sha256` comes first | tests/node.nix |
+| 5.1.15 | implemented | `LoginGraceTime 60` | tests/node.nix |
+| 5.1.16 | implemented | `LogLevel VERBOSE` | tests/node.nix |
+| 5.1.17 | implemented | HMAC with SHA-2 only | tests/node.nix |
+| 5.1.18 | implemented | `MaxAuthTries 3` | tests/node.nix |
+| 5.1.19 | implemented | `MaxSessions 10` | tests/node.nix |
+| 5.1.20 | implemented | `MaxStartups 10:30:60` | tests/node.nix |
+| 5.1.21 | implemented | OpenSSH's default | tests/node.nix |
+| 5.1.22 | implemented | `PermitRootLogin no` | tests/node.nix |
+| 5.1.23 | implemented | OpenSSH's default | tests/node.nix |
+| 5.1.24 | implemented | `UsePAM yes` | tests/node.nix |
+| 5.2.1 | implemented | `security.sudo` | tests/node.nix |
+| 5.2.2 | implemented | `Defaults use_pty` | tests/node.nix |
+| 5.2.3 | adapted | sudo logs to the journal, which is kept across reboots, not to a file of its own | tests/node.nix |
+| 5.2.4 | waived | Users have no password to give (D28) | |
+| 5.2.5 | implemented | No rule of ours has `!authenticate` | tests/node.nix |
+| 5.2.6 | implemented | `timestamp_timeout=0`: sudo remembers no password | tests/node.nix |
+| 5.2.7 | implemented | Stricter: `su` is not set-user-ID, so it works for root alone | tests/node.nix |
+| 5.3.1.1 | implemented | Built with the system | tests/node.nix |
+| 5.3.1.2 | implemented | linux-pam's own modules, built with the system | tests/node.nix |
+| 5.3.1.3 | waived | No password logs in, and no user sets one | |
+| 5.3.1.4 | waived | No password logs in, and no user sets one | |
+| 5.3.2.1 | implemented | In every service that checks a password | tests/node.nix |
+| 5.3.2.2 | implemented | In `login` and `sudo`. Not in `sshd`, which takes keys only: wrong passwords at the console must not lock a key out | tests/node.nix |
+| 5.3.2.3 | waived | No password logs in, and no user sets one | |
+| 5.3.2.4 | waived | No password logs in, and no user sets one | |
+| 5.3.3.1.1 | implemented | `deny=3` | tests/node.nix |
+| 5.3.3.1.2 | implemented | `unlock_time=900` | tests/node.nix |
+| 5.3.3.1.3 | implemented | `even_deny_root`, `root_unlock_time=60` | tests/node.nix |
+| 5.3.3.2.1 | waived | No password logs in, and no user sets one | |
+| 5.3.3.2.2 | waived | No password logs in, and no user sets one | |
+| 5.3.3.2.3 | waived | No password logs in, and no user sets one | |
+| 5.3.3.2.4 | waived | No password logs in, and no user sets one | |
+| 5.3.3.2.5 | waived | No password logs in, and no user sets one | |
+| 5.3.3.2.6 | waived | No password logs in, and no user sets one | |
+| 5.3.3.2.7 | waived | No password logs in, and no user sets one | |
+| 5.3.3.2.8 | waived | No password logs in, and no user sets one | |
+| 5.3.3.3.1 | waived | No password logs in, and no user sets one | |
+| 5.3.3.3.2 | waived | No password logs in, and no user sets one | |
+| 5.3.3.3.3 | waived | No password logs in, and no user sets one | |
+| 5.3.3.4.1 | implemented | Removed from every service: NixOS sets it when a password changes | tests/node.nix |
+| 5.3.3.4.2 | implemented | NixOS does not set it | tests/node.nix |
+| 5.3.3.4.3 | implemented | yescrypt, from `login.defs` | tests/node.nix |
+| 5.3.3.4.4 | waived | No module before `pam_unix` asks for the new password | |
+| 5.4.1.1 | waived | `pam_unix` applies it to accounts with a locked password too: it would end up refusing their SSH keys | |
+| 5.4.1.2 | waived | No password logs in, and no user sets one | |
+| 5.4.1.3 | waived | Passwords do not expire (5.4.1.1) | |
+| 5.4.1.4 | implemented | `ENCRYPT_METHOD YESCRYPT` | tests/node.nix |
+| 5.4.1.5 | waived | Counted from a password's expiry, and none expires (5.4.1.1) | |
+| 5.4.1.6 | waived | No password logs in, and no user sets one | |
+| 5.4.2.1 | implemented | `userborn` writes the accounts of the build | tests/node.nix |
+| 5.4.2.2 | implemented | `userborn` writes the accounts of the build | tests/node.nix |
+| 5.4.2.3 | implemented | `userborn` writes the groups of the build | tests/node.nix |
+| 5.4.2.4 | implemented | root's password is locked, and sshd refuses root | tests/node.nix |
+| 5.4.2.5 | adapted | NixOS writes it: directories of the store and of root | tests/node.nix |
+| 5.4.2.6 | implemented | `umask 027` | tests/node.nix |
+| 5.4.2.7 | implemented | `nologin` | tests/node.nix |
+| 5.4.2.8 | implemented | No account has a password | tests/node.nix |
+| 5.4.3.1 | implemented | `/etc/shells` lists bash and sh only | tests/node.nix |
+| 5.4.3.2 | implemented | `readonly TMOUT=900` in every interactive bash | tests/node.nix |
+| 5.4.3.3 | implemented | `umask 027` | tests/node.nix |
 
 ### Section 6
 
@@ -453,17 +453,17 @@ Access to system files, users and groups: 24 controls.
 | Control | Status | How, or why not | Test |
 |---|---|---|---|
 | V-268078 | open | | |
-| V-268079 | open | | |
+| V-268079 | waived | Nodes have no temporary accounts, and are replaced with each release (D12) | |
 | V-268080 | open | | |
-| V-268081 | open | | |
+| V-268081 | adapted | Three failures in 15 minutes lock the account for 15 minutes, not until an administrator unlocks it | tests/node.nix |
 | V-268082 | open | | |
-| V-268083 | open | | |
+| V-268083 | adapted | A banner of our own, not the text of the United States' Department of Defense | tests/node.nix |
 | V-268084 | open | | |
-| V-268085 | open | | |
+| V-268085 | implemented | `maxlogins 10` | tests/node.nix |
 | V-268086 | open | | |
-| V-268087 | open | | |
-| V-268088 | open | | |
-| V-268089 | open | | |
+| V-268087 | waived | No session to lock: an idle shell closes after 15 minutes (5.4.3.2) | |
+| V-268088 | implemented | `LogLevel VERBOSE` | tests/node.nix |
+| V-268089 | adapted | No FIPS mode: ChaCha20 and AES-GCM stay beside AES-CTR | tests/node.nix |
 | V-268090 | open | | |
 | V-268091 | open | | |
 | V-268092 | open | | |
@@ -498,28 +498,28 @@ Access to system files, users and groups: 24 controls.
 | V-268121 | open | | |
 | V-268122 | open | | |
 | V-268123 | open | | |
-| V-268124 | open | | |
-| V-268125 | open | | |
-| V-268126 | open | | |
-| V-268127 | open | | |
-| V-268128 | open | | |
-| V-268129 | open | | |
-| V-268130 | open | | |
+| V-268124 | waived | No login with certificates before M8 (D28) | |
+| V-268125 | waived | Users' private keys are not on nodes | |
+| V-268126 | waived | No password logs in, and no user sets one | |
+| V-268127 | waived | No password logs in, and no user sets one | |
+| V-268128 | waived | No password logs in, and no user sets one | |
+| V-268129 | waived | No password logs in, and no user sets one | |
+| V-268130 | implemented | yescrypt, from `login.defs` | tests/node.nix |
 | V-268131 | open | | |
-| V-268132 | open | | |
-| V-268133 | open | | |
-| V-268134 | open | | |
-| V-268135 | open | | |
-| V-268136 | open | | |
-| V-268137 | open | | |
-| V-268138 | open | | |
+| V-268132 | waived | No password logs in, and no user sets one | |
+| V-268133 | waived | `pam_unix` applies it to accounts with a locked password too: it would end up refusing their SSH keys | |
+| V-268134 | waived | No password logs in, and no user sets one | |
+| V-268135 | implemented | No two accounts share an identifier | tests/node.nix |
+| V-268136 | waived | One factor, a key (D28) | |
+| V-268137 | implemented | `PermitRootLogin no` | tests/node.nix |
+| V-268138 | implemented | root's password is locked | tests/node.nix |
 | V-268139 | open | | |
 | V-268140 | open | | |
 | V-268141 | open | | |
-| V-268142 | open | | |
-| V-268143 | open | | |
+| V-268142 | implemented | Stricter: `ClientAliveInterval 300` | tests/node.nix |
+| V-268143 | implemented | `ClientAliveCountMax 1` | tests/node.nix |
 | V-268144 | open | | |
-| V-268145 | open | | |
+| V-268145 | waived | No password logs in, and no user sets one | |
 | V-268146 | open | | |
 | V-268147 | open | | |
 | V-268148 | open | | |
@@ -529,11 +529,11 @@ Access to system files, users and groups: 24 controls.
 | V-268152 | open | | |
 | V-268153 | open | | |
 | V-268154 | open | | |
-| V-268155 | open | | |
-| V-268156 | open | | |
-| V-268157 | open | | |
+| V-268155 | implemented | `timestamp_timeout=0` | tests/node.nix |
+| V-268156 | waived | Users have no password to give (D28) | |
+| V-268157 | adapted | The same two algorithms, and their encrypt-then-MAC variants | tests/node.nix |
 | V-268158 | open | | |
-| V-268159 | open | | |
+| V-268159 | implemented | `services.openssh` | tests/node.nix |
 | V-268160 | open | | |
 | V-268161 | implemented | `kernel.randomize_va_space` is 2 | tests/cluster.nix |
 | V-268163 | open | | |
@@ -542,16 +542,16 @@ Access to system files, users and groups: 24 controls.
 | V-268166 | open | | |
 | V-268167 | open | | |
 | V-268168 | open | | |
-| V-268169 | open | | |
-| V-268170 | open | | |
-| V-268171 | open | | |
-| V-268172 | open | | |
+| V-268169 | waived | No password logs in, and no user sets one | |
+| V-268170 | waived | No password logs in, and no user sets one | |
+| V-268171 | implemented | `pam_faildelay` in `login`, four seconds: PAM does not read `FAIL_DELAY` | tests/node.nix |
+| V-268172 | implemented | NixOS's default: the consoles ask for a login | tests/node.nix |
 | V-268173 | implemented | AppArmor is enabled, and sshd runs under its profile | tests/node.nix |
-| V-268174 | open | | |
-| V-268175 | open | | |
-| V-268176 | open | | |
-| V-268177 | open | | |
-| V-268178 | open | | |
-| V-268179 | open | | |
+| V-268174 | waived | Counted from a password's expiry, and none expires (5.4.1.1) | |
+| V-268175 | adapted | yescrypt, not SHA-512: no FIPS mode | tests/node.nix |
+| V-268176 | implemented | `UsePAM yes` | tests/node.nix |
+| V-268177 | waived | One factor, a key (D28) | |
+| V-268178 | waived | Nothing caches credentials: no SSSD | |
+| V-268179 | waived | No login with certificates before M8 (D28) | |
 | V-268180 | open | | |
-| V-268181 | open | | |
+| V-268181 | implemented | `UMASK 077`, NixOS's default | tests/node.nix |
