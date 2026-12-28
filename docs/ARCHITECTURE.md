@@ -195,9 +195,11 @@ NixOS image (`nixos/modules/image/repart-image.nix:179-181`). On first
 boot, `systemd-repart` in the initrd grows the root and creates the
 `/var`, `/var/lib/etcd`, `/var/tmp`, `/var/log`, `/var/log/audit` and
 `/home` partitions, with the bare metal mount options and `/tmp` as tmpfs, in
-the remaining space (`boot.initrd.systemd.repart`). Their labels start
-with `fok-`, since a label is looked up on every attached volume (R29).
-Their mounts wait for the partition labels, and `systemd-repart` formats
+the remaining space (`boot.initrd.systemd.repart`). They are mounted from
+`/dev/disk/fok/`, where a udev rule of ours links the partitions of the boot
+disk only: a label is looked up on every attached volume, and the last disk
+found wins (R29).
+Their mounts wait for these links, and `systemd-repart` formats
 a partition before it writes it to the partition table
 (`src/repart/repart.c:8743,8764`, systemd v262.2), so none is mounted too
 early (`tests/disk-image.nix`). The smallest disk is 32 GiB: the minimum
