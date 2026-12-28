@@ -29,6 +29,18 @@
           kernel = pkgs.testers.runNixOSTest ./tests/kernel.nix;
           nix = pkgs.callPackage ./tests/nix.nix { };
           node = pkgs.testers.runNixOSTest ./tests/node.nix;
+          hang-console = pkgs.testers.runNixOSTest (
+            import ./tests/hang.nix {
+              inherit pkgs;
+              stdin = "";
+            }
+          );
+          hang-null = pkgs.testers.runNixOSTest (
+            import ./tests/hang.nix {
+              inherit pkgs;
+              stdin = "</dev/null";
+            }
+          );
           scripts = pkgs.callPackage ./tests/scripts.nix { };
         }
       );
