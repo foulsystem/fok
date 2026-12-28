@@ -129,8 +129,43 @@ in
     ) created
   );
 
-  boot.initrd.services.udev.rules = bootDiskLinks;
+  boot.initrd.services.udev.rules = ''
+    ${bootDiskLinks}
+    SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{ID_PART_GPT_AUTO_ROOT_DISK}=="1", SYMLINK+="disk/fok-boot/%k"
+  '';
   services.udev.extraRules = bootDiskLinks;
+
+  # A copy of our disk has the ESP's identifier too, and nothing tells the two
+  # apart: the node does not boot (R29). After the mounts, since a disk has its
+  # link before anything on it is mounted. The kernel's log survives the panic.
+  boot.initrd.systemd.services.fok-one-boot-disk = {
+    description = "Refuse a second disk that looks like the boot disk";
+    after = [
+      "initrd-fs.target"
+      "initrd-root-fs.target"
+    ];
+    before = [
+      "initrd.target"
+      "shutdown.target"
+    ];
+    conflicts = [ "shutdown.target" ];
+    requiredBy = [ "initrd.target" ];
+    unitConfig.DefaultDependencies = false;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      StandardError = "kmsg";
+      CapabilityBoundingSet = "";
+    };
+    script = ''
+      /bin/udevadm settle
+      disks=(/dev/disk/fok-boot/*)
+      if [ "''${#disks[@]}" -ne 1 ]; then
+        echo "<3>More than one disk looks like the boot disk: ''${disks[*]##*/}" >&2
+        exit 1
+      fi
+    '';
+  };
 
   fileSystems = {
     "/" = {
