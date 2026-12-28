@@ -23,6 +23,7 @@
         // import ./tests/closure.nix { inherit pkgs; }
         // {
           bootstrap-data = pkgs.callPackage ./tests/bootstrap-data { };
+          attached-disk = pkgs.testers.runNixOSTest ./tests/attached-disk.nix;
           cluster = pkgs.testers.runNixOSTest ./tests/cluster.nix;
           controls = pkgs.callPackage ./tests/controls.nix { };
           disk-image = pkgs.testers.runNixOSTest ./tests/disk-image.nix;
