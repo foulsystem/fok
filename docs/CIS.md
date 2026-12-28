@@ -344,78 +344,78 @@ journald, rsyslog, auditd and file integrity: 72 controls.
 
 | Control | Status | How, or why not | Test |
 |---|---|---|---|
-| 6.1.1.1.1 | open | | |
-| 6.1.1.1.2 | open | | |
-| 6.1.1.1.3 | open | | |
-| 6.1.1.1.4 | open | | |
-| 6.1.1.1.5 | open | | |
-| 6.1.1.1.6 | open | | |
-| 6.1.1.1.7 | open | | |
-| 6.1.2.1 | open | | |
-| 6.1.2.2 | open | | |
-| 6.1.2.3 | open | | |
-| 6.1.2.4 | open | | |
-| 6.1.2.5 | open | | |
-| 6.1.2.6 | open | | |
-| 6.1.2.7 | open | | |
-| 6.1.3.1 | open | | |
-| 6.2.1.1 | open | | |
-| 6.2.1.2 | open | | |
-| 6.2.1.3 | open | | |
-| 6.2.1.4 | open | | |
-| 6.2.2.1 | open | | |
-| 6.2.2.2 | open | | |
-| 6.2.2.3 | open | | |
-| 6.2.2.4 | open | | |
-| 6.2.3.1 | open | | |
-| 6.2.3.2 | open | | |
-| 6.2.3.3 | open | | |
-| 6.2.3.4 | open | | |
-| 6.2.3.5 | open | | |
-| 6.2.3.6 | open | | |
-| 6.2.3.7 | open | | |
-| 6.2.3.8 | open | | |
-| 6.2.3.9 | open | | |
-| 6.2.3.10 | open | | |
-| 6.2.3.11 | open | | |
-| 6.2.3.12 | open | | |
-| 6.2.3.13 | open | | |
-| 6.2.3.14 | open | | |
-| 6.2.3.15 | open | | |
-| 6.2.3.16 | open | | |
-| 6.2.3.17 | open | | |
-| 6.2.3.18 | open | | |
-| 6.2.3.19 | open | | |
-| 6.2.3.20 | open | | |
-| 6.2.3.21 | open | | |
-| 6.2.3.22 | open | | |
-| 6.2.3.23 | open | | |
-| 6.2.3.24 | open | | |
-| 6.2.3.25 | open | | |
-| 6.2.3.26 | open | | |
-| 6.2.3.27 | open | | |
-| 6.2.3.28 | open | | |
-| 6.2.3.29 | open | | |
-| 6.2.3.30 | open | | |
-| 6.2.3.31 | open | | |
-| 6.2.3.32 | open | | |
-| 6.2.3.33 | open | | |
-| 6.2.3.34 | open | | |
-| 6.2.3.35 | open | | |
-| 6.2.3.36 | open | | |
-| 6.2.4.1 | open | | |
-| 6.2.4.2 | open | | |
-| 6.2.4.3 | open | | |
-| 6.2.4.4 | open | | |
-| 6.2.4.5 | open | | |
-| 6.2.4.6 | open | | |
-| 6.2.4.7 | open | | |
-| 6.2.4.8 | open | | |
-| 6.2.4.9 | open | | |
-| 6.2.4.10 | open | | |
-| 6.3.1 | open | | |
-| 6.3.2 | open | | |
-| 6.3.3 | open | | |
+| 6.1.1.1.1 | implemented | journald runs | tests/node.nix |
+| 6.1.1.1.2 | implemented | Not in the system | tests/node.nix |
+| 6.1.1.1.3 | waived | No rsyslog: journald keeps the logs, and the cluster's Vector DaemonSet ships them (R19) | |
+| 6.1.1.1.4 | implemented | Files are 640, group `systemd-journal` | tests/node.nix |
+| 6.1.1.1.5 | implemented | `SystemMaxUse=2G` | tests/node.nix |
+| 6.1.1.1.6 | implemented | `Storage=persistent` | tests/node.nix |
+| 6.1.1.1.7 | implemented | `Compress=true` | tests/node.nix |
+| 6.1.2.1 | waived | No rsyslog: journald keeps the logs, and the cluster's Vector DaemonSet ships them (R19) | |
+| 6.1.2.2 | waived | No rsyslog: journald keeps the logs, and the cluster's Vector DaemonSet ships them (R19) | |
+| 6.1.2.3 | waived | No rsyslog: journald keeps the logs, and the cluster's Vector DaemonSet ships them (R19) | |
+| 6.1.2.4 | waived | No rsyslog: journald keeps the logs, and the cluster's Vector DaemonSet ships them (R19) | |
+| 6.1.2.5 | waived | No rsyslog: journald keeps the logs, and the cluster's Vector DaemonSet ships them (R19) | |
+| 6.1.2.6 | implemented | Nothing listens for logs | tests/node.nix |
+| 6.1.2.7 | waived | No logrotate: journald and auditd rotate their own files | |
+| 6.1.3.1 | implemented | 640 at most, but for the records of logins: `btmp` is 660, `wtmp` and `lastlog` 664, group `utmp` | tests/node.nix |
+| 6.2.1.1 | implemented | auditd runs, and writes the records the test looks for | tests/node.nix |
+| 6.2.1.2 | implemented | auditd runs, and writes the records the test looks for | tests/node.nix |
+| 6.2.1.3 | implemented | `audit=1` | tests/node.nix |
+| 6.2.1.4 | implemented | `audit_backlog_limit=8192` | tests/node.nix |
+| 6.2.2.1 | implemented | `max_log_file = 32` | tests/node.nix |
+| 6.2.2.2 | waived | Keeping every log fills the disk: auditd rotates them (D16) | |
+| 6.2.2.3 | waived | Halting makes a full audit log a way to stop nodes (D16) | |
+| 6.2.2.4 | adapted | A warning in the journal at 25% left, then the oldest file goes at 10% (D16) | tests/node.nix |
+| 6.2.3.1 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.2 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| 6.2.3.3 | adapted | sudo logs to the journal: the whole of `/var/log` is watched | tests/node.nix |
+| 6.2.3.4 | adapted | Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.5 | adapted | Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.6 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.7 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.8 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.9 | adapted | No NetworkManager: systemd-networkd's files are in `/etc`, which is watched whole | tests/node.nix |
+| 6.2.3.10 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| 6.2.3.11 | implemented | Rule `access`: a file opened or truncated, and refused | tests/node.nix |
+| 6.2.3.12 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.13 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.14 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.15 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.16 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.17 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.18 | implemented | Rule `permissions` | tests/node.nix |
+| 6.2.3.19 | implemented | Rule `permissions` | tests/node.nix |
+| 6.2.3.20 | implemented | Rule `permissions` | tests/node.nix |
+| 6.2.3.21 | implemented | Rule `mounts`, with the calls that replaced `mount` | tests/node.nix |
+| 6.2.3.22 | adapted | Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.23 | adapted | Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.24 | implemented | Rule `delete` | tests/node.nix |
+| 6.2.3.25 | implemented | Rule `delete` | tests/node.nix |
+| 6.2.3.26 | adapted | The profiles are in the store, which is read-only. The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| 6.2.3.27 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| 6.2.3.28 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| 6.2.3.29 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| 6.2.3.30 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| 6.2.3.31 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| 6.2.3.32 | implemented | Rule `modules` | tests/node.nix |
+| 6.2.3.33 | implemented | Rule `modules` | tests/node.nix |
+| 6.2.3.34 | implemented | `-c`, and the unit failed when a rule does not load | tests/node.nix |
+| 6.2.3.35 | implemented | `-e 2` | tests/node.nix |
+| 6.2.3.36 | implemented | The rules are a file of the store, loaded once and locked | tests/node.nix |
+| 6.2.4.1 | implemented | 600 | tests/node.nix |
+| 6.2.4.2 | implemented | root | tests/node.nix |
+| 6.2.4.3 | implemented | root | tests/node.nix |
+| 6.2.4.4 | implemented | 700 | tests/node.nix |
+| 6.2.4.5 | adapted | 444 in the read-only store, where the control asks for 640: they hold no secret | tests/node.nix |
+| 6.2.4.6 | implemented | root | tests/node.nix |
+| 6.2.4.7 | implemented | root | tests/node.nix |
+| 6.2.4.8 | implemented | 555, in the read-only store | tests/node.nix |
+| 6.2.4.9 | implemented | root | tests/node.nix |
+| 6.2.4.10 | implemented | root | tests/node.nix |
+| 6.3.1 | adapted | No AIDE. The programs and the `/etc` of the image are in the store, where dm-verity checks every block read. Changes to `/etc` by a login session are audited | tests/disk-image.nix |
+| 6.3.2 | adapted | No AIDE. The programs and the `/etc` of the image are in the store, where dm-verity checks every block read. Changes to `/etc` by a login session are audited | tests/disk-image.nix |
+| 6.3.3 | adapted | The audit tools are in the store, where dm-verity checks every block read | tests/disk-image.nix |
 
 ### Section 7
 
@@ -454,7 +454,7 @@ Access to system files, users and groups: 24 controls.
 |---|---|---|---|
 | V-268078 | open | | |
 | V-268079 | waived | Nodes have no temporary accounts, and are replaced with each release (D12) | |
-| V-268080 | open | | |
+| V-268080 | implemented | auditd runs, and writes the records the test looks for | tests/node.nix |
 | V-268081 | adapted | Three failures in 15 minutes lock the account for 15 minutes, not until an administrator unlocks it | tests/node.nix |
 | V-268082 | open | | |
 | V-268083 | adapted | A banner of our own, not the text of the United States' Department of Defense | tests/node.nix |
@@ -464,37 +464,37 @@ Access to system files, users and groups: 24 controls.
 | V-268087 | waived | No session to lock: an idle shell closes after 15 minutes (5.4.3.2) | |
 | V-268088 | implemented | `LogLevel VERBOSE` | tests/node.nix |
 | V-268089 | adapted | No FIPS mode: ChaCha20 and AES-GCM stay beside AES-CTR | tests/node.nix |
-| V-268090 | open | | |
-| V-268091 | open | | |
-| V-268092 | open | | |
-| V-268093 | open | | |
-| V-268094 | open | | |
-| V-268095 | open | | |
-| V-268096 | open | | |
-| V-268097 | open | | |
-| V-268098 | open | | |
-| V-268099 | open | | |
-| V-268100 | open | | |
-| V-268101 | open | | |
-| V-268102 | open | | |
-| V-268103 | open | | |
-| V-268104 | open | | |
-| V-268105 | open | | |
-| V-268106 | open | | |
-| V-268107 | open | | |
-| V-268108 | open | | |
-| V-268109 | open | | |
-| V-268110 | open | | |
-| V-268111 | open | | |
-| V-268112 | open | | |
-| V-268113 | open | | |
-| V-268114 | open | | |
-| V-268115 | open | | |
-| V-268116 | open | | |
-| V-268117 | open | | |
-| V-268118 | open | | |
-| V-268119 | open | | |
-| V-268120 | open | | |
+| V-268090 | implemented | auditd runs, and writes the records the test looks for | tests/node.nix |
+| V-268091 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| V-268092 | implemented | `audit=1` | tests/node.nix |
+| V-268093 | implemented | `audit_backlog_limit=8192` | tests/node.nix |
+| V-268094 | implemented | Rule `mounts`, with the calls that replaced `mount` | tests/node.nix |
+| V-268095 | implemented | Rule `delete` | tests/node.nix |
+| V-268096 | implemented | Rule `modules` | tests/node.nix |
+| V-268097 | waived | Nodes have no cron | |
+| V-268098 | implemented | Rule `access`: a file opened or truncated, and refused | tests/node.nix |
+| V-268099 | implemented | Rule `permissions` | tests/node.nix |
+| V-268100 | implemented | Rule `permissions` | tests/node.nix |
+| V-268101 | implemented | `space_left_action = syslog` | tests/node.nix |
+| V-268102 | adapted | The warning comes at 75%. At 90% the oldest file goes (D16) | tests/node.nix |
+| V-268103 | implemented | `space_left = 25%` | tests/node.nix |
+| V-268104 | implemented | `admin_space_left = 10%` | tests/node.nix |
+| V-268105 | adapted | The oldest file goes: halting makes a full audit log a way to stop nodes (D16) | tests/node.nix |
+| V-268106 | implemented | `disk_error_action = syslog` | tests/node.nix |
+| V-268107 | waived | Shipping logs is the job of the cluster's Vector DaemonSet, not of the node (R19) | |
+| V-268108 | waived | Shipping logs is the job of the cluster's Vector DaemonSet, not of the node (R19) | |
+| V-268109 | waived | Shipping logs is the job of the cluster's Vector DaemonSet, not of the node (R19) | |
+| V-268110 | implemented | auditd's default | tests/node.nix |
+| V-268111 | implemented | root | tests/node.nix |
+| V-268112 | implemented | root | tests/node.nix |
+| V-268113 | implemented | 700 | tests/node.nix |
+| V-268114 | implemented | 600 | tests/node.nix |
+| V-268115 | implemented | root, group `systemd-journal` | tests/node.nix |
+| V-268116 | implemented | root, group `systemd-journal` | tests/node.nix |
+| V-268117 | implemented | 2755 | tests/node.nix |
+| V-268118 | implemented | 640 | tests/node.nix |
+| V-268119 | implemented | `--loginuid-immutable` | tests/node.nix |
+| V-268120 | implemented | 444, in the read-only store | tests/node.nix |
 | V-268121 | open | | |
 | V-268122 | open | | |
 | V-268123 | open | | |
@@ -536,11 +536,11 @@ Access to system files, users and groups: 24 controls.
 | V-268159 | implemented | `services.openssh` | tests/node.nix |
 | V-268160 | open | | |
 | V-268161 | implemented | `kernel.randomize_va_space` is 2 | tests/cluster.nix |
-| V-268163 | open | | |
-| V-268164 | open | | |
-| V-268165 | open | | |
-| V-268166 | open | | |
-| V-268167 | open | | |
+| V-268163 | implemented | Rule `permissions` | tests/node.nix |
+| V-268164 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| V-268165 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
+| V-268166 | adapted | Login sessions only: services and pods are not audited (R25) | tests/node.nix |
+| V-268167 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
 | V-268168 | open | | |
 | V-268169 | waived | No password logs in, and no user sets one | |
 | V-268170 | waived | No password logs in, and no user sets one | |
