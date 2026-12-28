@@ -68,6 +68,7 @@ let
   reasons = lib.mapAttrs (_: _: "listed");
 
   found = servicesOf system.options.systemd.services;
+  foundInInitrd = servicesOf system.options.boot.initrd.systemd.services;
 in
 assert lib.length (failures { } (broken // bounded)) == lib.length (lib.attrNames broken);
 assert failures (reasons broken) (broken // bounded) == [ ];
@@ -75,11 +76,10 @@ assert lib.length (failures (reasons bounded) bounded) == lib.length (lib.attrNa
 # The services are found by the file that defines them: none would mean that
 # this no longer works.
 assert found ? kubelet;
-# None in the initrd: the first one there needs the same check.
-assert servicesOf system.options.boot.initrd.systemd.services == { };
+assert foundInInitrd ? fok-one-boot-disk;
 pkgs.runCommand "service-capabilities"
   {
-    failures = lib.concatLines (failures unbounded found);
+    failures = lib.concatLines (failures unbounded found ++ failures { } foundInInitrd);
   }
   ''
     if [ -n "$failures" ]; then

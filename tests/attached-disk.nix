@@ -1,5 +1,5 @@
 # A node mounts the partitions of the disk it booted from, whatever an attached
-# disk carries (R29).
+# disk carries, and does not boot if it cannot tell which disk that is (R29).
 { lib, ... }:
 
 let
@@ -23,6 +23,7 @@ in
     { nodes, ... }:
     ''
       import subprocess
+      from datetime import timedelta
 
       ${fromImage.createDisk "machine" nodes.machine}
 
@@ -51,10 +52,11 @@ in
           machine.succeed("mkfs.ext4 -q /dev/vdb1")
           check_boots()
 
-      with subtest("a disk with the labels and identifiers of every partition we mount"):
+      def copy_partitions(left_out):
+          """Copies the partition table, but for the labels that match."""
           machine.succeed(
-              "sfdisk --dump /dev/vda | grep --invert-match '^/dev/.*name=\"[^f]' | sfdisk --wipe always /dev/vdb"
-              " && udevadm settle"
+              f"sfdisk --dump /dev/vda | grep --invert-match --extended-regexp 'name=\"({left_out})\"'"
+              " | sfdisk --wipe always /dev/vdb && udevadm settle"
           )
           copies = machine.succeed(
               "lsblk --noheadings --list --output PATH,PARTLABEL /dev/vdb | grep fok- | cut -d ' ' -f 1"
@@ -62,6 +64,25 @@ in
           assert len(copies) == len(PATHS), copies
           for copy in copies:
               machine.succeed(f"mkfs.ext4 -q -F {copy}")
+
+      with subtest("a disk with the labels and identifiers of every partition we mount"):
+          copy_partitions("esp|store|store-verity")
           check_boots()
+
+      with subtest("a disk with the identifier of the ESP too panics the machine"):
+          copy_partitions("store|store-verity")
+          machine.shutdown()
+          machine.start()
+          # The virtual machine stops where a real one reboots.
+          machine.wait_for_shutdown(timeout=timedelta(minutes=5))
+
+      with subtest("the machine boots without that disk, and logs why it did not"):
+          (machine.state_dir / "empty0.qcow2").unlink()
+          machine.start()
+          check()
+          logs = machine.succeed(
+              "journalctl --boot --all --output=cat --output-fields=FILE SYSLOG_IDENTIFIER=systemd-pstore"
+          )
+          assert "More than one disk looks like the boot disk: vda vdb" in logs, logs
     '';
 }
