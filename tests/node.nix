@@ -22,6 +22,7 @@ let
         content: from cloud-init
     runcmd:
       - echo ran >> /var/lib/runcmd
+      - cat /proc/self/attr/current > /var/lib/runcmd-profile
   '';
 
   metaData = pkgs.writeText "meta-data" ''
@@ -44,6 +45,10 @@ in
   };
 
   testScript = ''
+    import re
+
+    ${import ./apparmor.nix}
+
     def check():
         machine.wait_for_unit("multi-user.target")
         machine.wait_for_unit("cloud-final.service")
@@ -69,6 +74,8 @@ in
         machine.fail("test -e /etc/ssh/ssh_host_ecdsa_key")
         failed = machine.succeed("systemctl --failed --no-legend --plain").strip()
         assert failed == "", failed
+        machine.succeed("grep -qxF 'cloud-init (enforce)' /var/lib/runcmd-profile")
+        check_apparmor(machine, ["sshd"])
         return served
 
     with subtest("first boot"):

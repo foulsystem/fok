@@ -263,19 +263,36 @@ Enabled (D5), `security.apparmor.enable`. NixOS has no SELinux module, so
 CIS's SELinux controls are replaced by its AppArmor ones, as in the CIS
 Ubuntu benchmark.
 
-- **Containers**: containerd's CRI plugin loads its default profile
-  (`cri-containerd.apparmor.d`) by running `apparmor_parser`. nixpkgs'
-  containerd module and package do not mention AppArmor: putting
-  `apparmor_parser` on containerd's PATH is ours (that pods then run
-  under the profile: to verify, M2).
-- **Host services**: NixOS ships few profiles. Our own, for the services we
-  run (sshd, cloud-init, containerd, kubelet), declared with
-  `security.apparmor.policies`, in complain mode until the CI tests run
-  clean, then enforce. `killUnconfinedConfinables` restarts processes
-  started before their profile was loaded.
-- CIS Level 2 asks that every loaded profile enforce. It does not ask that
-  every process be confined; unconfined processes are reported in the
-  test results, not hidden.
+- **Containers** run under containerd's default profile,
+  `cri-containerd.apparmor.d`, unless they are privileged or ask for
+  another. containerd gives them none, and says nothing, when
+  `/sbin/apparmor_parser` does not exist
+  (`pkg/apparmor/apparmor_linux.go:38`, v2.4.1): `modules/kubernetes.nix`
+  puts it there. A pod of the cluster test reads its own profile.
+- **Host services**: sshd and cloud-init (`modules/apparmor.nix`),
+  containerd and the kubelet (`modules/kubernetes.nix`) each run under a
+  profile of ours, which enforces. The unit names it
+  (`AppArmorProfile=`), so a service whose profile is not loaded does not
+  start.
+- **`runc`**, the profile containerd starts containers with, allows
+  everything. It exists for its name: from no profile at all, the kernel
+  would stack a container's profile on `unconfined`
+  (`modules/apparmor.nix`). Privileged containers, Cilium's agent among
+  them, stay under it.
+
+What the host profiles refuse:
+
+| Profile | Refuses | Does not stop |
+|---|---|---|
+| `sshd` | Files, programs and capabilities other than those a login needs | A user's session, which is not confined |
+| `containerd` | Running a program from outside the store, network plugins aside; writing files outside its own directories | Whoever controls containerd: it starts privileged containers |
+| `kubelet`, `cloud-init` | Running a program from outside the store, cloud-init's own directories aside; loading kernel modules; changing AppArmor's policy | Reading and writing any other file: the kubelet mounts volumes anywhere, and cloud-init writes what the bootstrap data says. Asking systemd to start a service, which their profile does not follow |
+
+The tests fail on any access a profile refuses, and on any loaded profile
+that does not enforce, `runc` aside (`tests/apparmor.nix`). They print the
+processes no profile confines, which CIS Level 2 does not forbid:
+systemd and its daemons, D-Bus, nsncd, auditd, chrony, the consoles and
+users' sessions.
 
 ## Access
 

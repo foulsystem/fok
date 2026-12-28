@@ -100,6 +100,9 @@ in
       # The mode kubeadm gives it, when it is not a mount already there
       # (cmd/kubeadm/app/phases/kubelet/config.go:214, v1.36.8).
       "d /var/lib/kubelet 0700 root root"
+      # containerd gives containers no AppArmor profile, and says nothing,
+      # unless this file exists (pkg/apparmor/apparmor_linux.go:38, v2.4.1).
+      "L+ /sbin/apparmor_parser - - - - ${pkgs.apparmor-parser}/bin/apparmor_parser"
     ];
 
     # Cilium's host firewall is the node's (D29).
@@ -117,8 +120,136 @@ in
         };
       };
     };
-    # Loads the default profile of containers.
-    systemd.services.containerd.path = [ pkgs.apparmor-parser ];
+    systemd.services.containerd = {
+      # Loads the default profile of containers.
+      path = [ pkgs.apparmor-parser ];
+      serviceConfig.AppArmorProfile = "containerd";
+    };
+
+    # containerd's default profile includes this file only if it is in
+    # /etc/apparmor.d, and `abstractions/base`, which needs it, is there
+    # (contrib/apparmor/template.go:127-134, v2.4.1).
+    security.apparmor.includes."tunables/global" = ''
+      include "${pkgs.apparmor-profiles}/etc/apparmor.d/tunables/global"
+    '';
+
+    security.apparmor.policies = {
+      # What containerd starts containers with, and the containers that ask for
+      # no profile, privileged ones among them. It allows everything: under one
+      # that does not, a container without new privileges could not change to
+      # its own profile (Linux 7.3 security/apparmor/domain.c:1046-1052).
+      runc.profile = ''
+        abi <abi/5.0>,
+        include <tunables/global>
+
+        profile runc flags=(unconfined) {
+          userns,
+        }
+      '';
+
+      containerd = {
+        profile = ''
+          abi <abi/5.0>,
+          include <tunables/global>
+
+          profile containerd flags=(attach_disconnected,mediate_deleted) {
+            include <abstractions/base>
+            include <abstractions/golang>
+            include <abstractions/nameservice>
+            include <abstractions/ssl_certs>
+
+            capability chown,
+            capability dac_override,
+            capability dac_read_search,
+            capability fowner,
+            capability fsetid,
+            capability mknod,
+            capability net_admin,
+            capability setfcap,
+            capability setgid,
+            capability setuid,
+            capability sys_admin,
+            capability sys_ptrace,
+            capability sys_resource,
+
+            mount,
+            umount,
+            ptrace (read),
+            signal (send) peer=cri-containerd.apparmor.d,
+            signal (send) peer=runc,
+            # A network plugin that takes too long.
+            signal (send) set=(kill) peer=unconfined,
+            unix,
+
+            # A child of its own, to make the user namespace of a pod.
+            userns,
+            ptrace (trace) peer=containerd,
+            @{PROC}/@{pid}/{gid_map,setgroups,uid_map} w,
+
+            /nix/store/** mrix,
+            ${pkgs.containerd}/bin/containerd-shim-runc-v2 px -> runc,
+            ${pkgs.runc}/bin/runc px -> runc,
+            ${pkgs.apparmor-parser}/bin/apparmor_parser cx -> parser,
+            # Network plugins, installed by Cilium.
+            /opt/cni/bin/* ux,
+
+            # Directories, not files: it makes the missing ones a pod mounts from
+            # the host (internal/cri/opts/spec_linux_opts.go:133-141, v2.4.1),
+            # and lists the devices of a privileged one.
+            / r,
+            /**/ rw,
+
+            /etc/cni/net.d/{,**} r,
+            /etc/containerd/{,**} r,
+            @{run}/containerd/{,**} rwlk,
+            @{run}/netns/{,*} rw,
+            @{run}/nri/nri.sock rw,
+            @{run}/systemd/notify w,
+            /tmp/cri-containerd.apparmor.d* rw,
+            /tmp/ctd-volume*/{,**} r,
+            /var/lib/cni/{,**} rwlk,
+            /var/lib/containerd/{,**} rwlk,
+            # The same two, as the kernel names them from another mount
+            # namespace.
+            /systemd/notify w,
+            /lib/containerd/{,**} rwlk,
+            /var/log/pods/{,**} rw,
+            @{PROC}/{,**} r,
+            @{sys}/{,**} r,
+            @{sys}/fs/cgroup/{,**} rw,
+
+            profile parser flags=(attach_disconnected) {
+              include <abstractions/base>
+
+              capability dac_override,
+              capability mac_admin,
+
+              /nix/store/** mr,
+              /etc/apparmor/** r,
+              /etc/apparmor.d/{,**} r,
+              /tmp/cri-containerd.apparmor.d* r,
+              @{PROC}/@{pid}/mounts r,
+              @{PROC}/sys/kernel/osrelease r,
+              @{sys}/kernel/security/apparmor/{,**} r,
+              @{sys}/kernel/security/apparmor/.replace w,
+            }
+          }
+        '';
+      };
+
+      kubelet = {
+        profile = ''
+          abi <abi/5.0>,
+          include <tunables/global>
+
+          profile kubelet flags=(attach_disconnected) {
+            include <abstractions/fok-privileged>
+
+            capability syslog,
+          }
+        '';
+      };
+    };
 
     # containerd keeps the images, so once per disk is enough.
     systemd.services.fok-images = {
@@ -174,6 +305,7 @@ in
         # Written by kubeadm.
         EnvironmentFile = "-/var/lib/kubelet/kubeadm-flags.env";
         ExecStart = "${package}/bin/kubelet $KUBELET_KUBECONFIG_ARGS $KUBELET_CONFIG_ARGS $KUBELET_KUBEADM_ARGS";
+        AppArmorProfile = "kubelet";
         Restart = "always";
         RestartSec = 10;
       };

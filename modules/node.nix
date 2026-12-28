@@ -4,6 +4,7 @@
 
 {
   imports = [
+    ./apparmor.nix
     ./hardening.nix
     ./kernel.nix
     "${modulesPath}/profiles/minimal.nix"
@@ -55,7 +56,6 @@
 
   security.audit.backlogLimit = 8192;
   security.auditd.enable = true;
-  security.apparmor.enable = true;
 
   services.cloud-init = {
     enable = true;

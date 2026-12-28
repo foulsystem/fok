@@ -178,6 +178,15 @@ let
       ];
     };
 
+    # A container that asks for nothing runs under containerd's AppArmor
+    # profile (docs/SECURITY.md#apparmor).
+    apparmor = {
+      phase = "Succeeded";
+      containers = [
+        (container 0 "grep -qxF 'cri-containerd.apparmor.d (enforce)' /proc/self/attr/current")
+      ];
+    };
+
     # io_uring is for the members of its group whose seccomp profile allows
     # it, outside a user namespace (docs/HARDENING.md#sysctls).
     io-uring = ioUring "Succeeded" { securityContext = member // unconfined; };
@@ -306,12 +315,14 @@ in
   testScript = { nodes, ... }: ''
     import fnmatch
     import json
+    import re
     import subprocess
     from datetime import timedelta
 
     ${fromImage.createDisk "control" nodes.control}
     ${fromImage.createDisk "worker" nodes.worker}
     ${fromImage.mounts}
+    ${import ./apparmor.nix}
 
     SLOW = timedelta(hours=1)
     KUBECTL = "kubectl --kubeconfig /etc/kubernetes/admin.conf "
@@ -412,6 +423,23 @@ in
         for machine in [control, worker]:
             check_mounts(machine, exceptions, containers=["/run/containerd"])
             check_programs(machine, runs=exceptions, refused=["/root", "/run", "/var", "/var/tmp"])
+
+    with subtest("AppArmor confines the services"):
+        for machine in [control, worker]:
+            check_apparmor(machine, ["containerd", "kubelet", "sshd"])
+            # Their directories hold programs that containers run, and they do
+            # not.
+            for service in ["containerd", "kubelet"]:
+                planted = f"/var/lib/{service}/planted"
+                machine.succeed(f"install -m 755 ${lib.getExe pkgs.bash} {planted}")
+                machine.succeed(f"{planted} -c true")
+                run = (
+                    f"systemd-run --quiet --collect --wait --property AppArmorProfile={service}"
+                    " ${lib.getExe pkgs.bash} -c "
+                )
+                machine.succeed(run + "'${lib.getExe pkgs.bash} -c true; true'")
+                machine.fail(run + f"'{planted} -c true; exit $?'")
+                machine.succeed(f"rm {planted}")
 
     def report(machine, name, command):
         """What a command prints on a node, as a file of the test's output."""

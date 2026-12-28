@@ -129,6 +129,7 @@ Every node:
 | `kernel.kptr_restrict` | 2 | KSPP (STIG and nixpkgs: 1) | Root's tools (bpftool, perf, Tetragon) lose kernel symbols |
 | `kernel.dmesg_restrict` | 1 | CIS, KSPP | |
 | `kernel.yama.ptrace_scope` | 2 | KSPP asks 3 | 3 forbids root too, permanently: no debugger in debug containers, no CRIU |
+| `kernel.apparmor_restrict_unprivileged_unconfined` | 1 | CIS | Needs containers started from a profile with a name ([SECURITY](SECURITY.md#apparmor)) |
 | `kernel.io_uring_disabled`, `kernel.io_uring_group` | 1, 390: our `io_uring` group | kernel-hardening-checker asks 2 | Q6: only members of that group (or `CAP_SYS_ADMIN`) create io_uring instances; what a pod needs for it is [below](#what-two-of-them-ask-of-pods). nixpkgs keeps the numbers below 400 for fixed groups, and its own end at 327 (`nixos/modules/misc/ids.nix`) |
 | `kernel.perf_event_paranoid` | 3 | KSPP | Privileged agents (Cilium, Hubble) unaffected |
 | `kernel.sysrq` | 0 | kernel-hardening-checker | systemd's default is 16 |
@@ -156,7 +157,7 @@ address failover and Cilium's L2 announcements), `tcp_sack=0`
 `kernel.kexec_load_disabled` (no kexec in the kernel).
 
 The values are in `modules/hardening.nix`, kubelet's in
-`modules/kubernetes.nix`. The cluster test reads every sysctl the system
+`modules/kubernetes.nix`, AppArmor's in `modules/apparmor.nix`. The cluster test reads every sysctl the system
 sets back from the worker, once Cilium runs (`tests/cluster.nix`).
 
 ### What two of them ask of pods
