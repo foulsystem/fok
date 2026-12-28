@@ -100,9 +100,6 @@ Boot unless a line says so:
   whose partition carries the same label, or R29 is accepted;
 - one changed byte in the store image panics the machine, and the panic's
   log is in the next boot's journal (D36);
-- IPE, its policy signed inside the unified kernel image, refuses a module
-  copied from outside the store image and allows every module the M1
-  cluster's nodes load (D40, R26), or D40 is dropped with its reason;
 - the firmware boots the image from the removable path with no boot
   entry; `/sys/kernel/security/lockdown` reads `integrity`;
 - the disk opens on every reboot of the node, from either disk's ESP, and

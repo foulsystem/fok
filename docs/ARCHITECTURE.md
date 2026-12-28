@@ -52,7 +52,7 @@ tree and the signed ESP content (D26). Shared modules, in `modules/`:
   release tag (M5), read back as `IMAGE_ID` and `IMAGE_VERSION` in
   `/etc/os-release`. `ID` stays `nixos`, so tools still recognise the
   distribution underneath.
-- `hardening.nix`: the sysctls, the `io_uring` group, IPE in `lsm=`
+- `hardening.nix`: the sysctls, the `io_uring` group
   ([HARDENING](HARDENING.md#sysctls)).
 - `apparmor.nix`: AppArmor, the profiles of sshd and cloud-init
   ([SECURITY](SECURITY.md#apparmor)).
@@ -103,8 +103,8 @@ Secure Boot is on.
   there too. chalkos builds its image the same way
   ([RESEARCH](RESEARCH.md#chalkos)).
 - **Signed in CI, not on the machine** (D7): the publishing job signs
-  the IPE policy in the initrd (D40), then the unified kernel image with
-  `systemd-sbsign` and our node key ([BUILD](BUILD.md#signing)).
+  the unified kernel image with `systemd-sbsign` and our node key
+  ([BUILD](BUILD.md#signing)).
 - **No boot loader**: the release's ESP content is the image
   alone, at the removable path (`/EFI/BOOT/BOOTX64.EFI` on amd64), which
   firmware boots from any disk without a boot entry. nixpkgs' own test
@@ -556,9 +556,8 @@ read under AppArmor and `hidepid`: to verify, M4.
   | `fok_tpm_present` | `/sys/class/tpm/tpm0` (bare metal) |
 
 - Alerts on these are the cluster's. Secure Boot off on a machine that
-  has our keys, or an audit record of an IPE policy change or switch to permissive
-  (R26), is a security event, not only a failure. A corrupted store panics the
-  machine (D36) and shows in the pstore log.
+  has our keys is a security event, not only a failure. A corrupted store
+  panics the machine (D36) and shows in the pstore log.
 - **Replacement on failure** (D30): node-problem-detector sets
   node conditions from the kernel log and the journal (`RaidDegraded`
   from the mdadm `PROGRAM` lines), and the `MachineHealthCheck` lists them

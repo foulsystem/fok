@@ -42,9 +42,7 @@ stable releases, which reach us with the weekly `flake.lock` update.
   `scripts/insert-sys-cert`, in space reserved for 10758 certificates
   (`pkgs/os-specific/linux/kernel/common-config.nix:856-857`). With the system's module tree and
   `module.sig_enforce=1`, the kernel loads only the modules of this exact
-  system, and no private key signs them. Our node certificate is embedded
-  the same way, for the IPE policy (D40):
-  [HARDENING](HARDENING.md#module-loading-policy). This mechanism is new and
+  system, and no private key signs them. This mechanism is new and
   not wired into NixOS's options: `modules/kernel.nix` does it, and
   `tests/kernel.nix` checks that a module from outside the system is
   refused, signed or not (risk R13).
@@ -85,7 +83,6 @@ stable releases, which reach us with the weekly `flake.lock` update.
 |---|---|---|
 | Store paths in our cache | our Nix signing key | publishing job |
 | Node unified kernel image, whose cmdline holds the store image's `usrhash=` | our node `db` key | publishing job, `systemd-sbsign` on the files Nix built ([ARCHITECTURE](ARCHITECTURE.md#boot)) |
-| The IPE policy inside the node's unified kernel image (D40) | our node `db` key | publishing job, before the image itself is signed ([HARDENING](HARDENING.md#module-loading-policy)) |
 | Installer unified kernel image, our iPXE build | our installer `db` key, checked only by Secure Boot | publishing job, `systemd-sbsign` on the file Nix built |
 | Glance images, release manifests | cosign, keyless, GitHub's identity | publishing job |
 
@@ -101,9 +98,8 @@ stable releases, which reach us with the weekly `flake.lock` update.
   names stay where it is off: the installer checks the node image against
   the node certificate everywhere.
 - Signing adds signatures and no code: the kernel, initrd and cmdline
-  are Nix build outputs, except the IPE policy's signature, written
-  into its reserved space in the initrd (D40). The signed files are
-  published next to the release's store image.
+  are Nix build outputs. The signed files are published next to the
+  release's store image.
 - Every release publishes a manifest: the store paths of each system, the
   store images and their root hashes, the signed EFI files and their
   digests, the software bill of materials. The manifest's cosign

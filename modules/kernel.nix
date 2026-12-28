@@ -100,6 +100,7 @@ let
     MTD_PHRAM = [ ];
     MTD_SLRAM = [ ];
     N_GSM = [ ];
+    SECURITY_IPE = [ "IPE_" ];
     SECURITY_SELINUX = [ ];
     STACK_TRACER = [ ];
     STAGING = [ "STAGING_" ];
