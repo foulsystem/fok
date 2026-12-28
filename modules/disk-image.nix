@@ -33,9 +33,16 @@ let
     };
   };
 
-  # Prefixed, since the partitions of any attached volume are found by label too.
   label = path: "fok-" + (if path == "/" then "root" else name path);
+  device = path: "/dev/disk/fok/${label path}";
   name = path: lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" path);
+
+  # An attached volume can carry our labels, and would win over by-partlabel
+  # links. systemd marks the disk whose ESP the firmware booted, then the disk
+  # that holds the root (R29).
+  bootDiskLinks = ''
+    SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ENV{ID_PART_GPT_AUTO_ROOT_DISK}=="1", ENV{ID_PART_ENTRY_NAME}=="fok-*", SYMLINK+="disk/fok/$env{ID_PART_ENTRY_NAME}"
+  '';
 
   # The directories that run programs are bind mounts of their own
   # (docs/HARDENING.md#executable-mounts).
@@ -122,9 +129,12 @@ in
     ) created
   );
 
+  boot.initrd.services.udev.rules = bootDiskLinks;
+  services.udev.extraRules = bootDiskLinks;
+
   fileSystems = {
     "/" = {
-      device = "/dev/disk/by-partlabel/${label "/"}";
+      device = device "/";
       fsType = "ext4";
       autoResize = true;
       inherit options;
@@ -139,7 +149,7 @@ in
     map (
       { path, ... }:
       lib.nameValuePair path {
-        device = "/dev/disk/by-partlabel/${label path}";
+        device = device path;
         fsType = "ext4";
         inherit options;
       }
