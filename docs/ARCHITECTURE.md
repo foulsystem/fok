@@ -68,7 +68,8 @@ tree and the signed ESP content (D26). Shared modules, in `modules/`:
 - `metal.nix` (M3): disko layout, mdadm, LUKS2 unlock with the TPM, NoCloud
   datasource.
 - `openstack.nix` (M4): what is OpenStack's own.
-- `cis.nix` (M2): the CIS controls ([SECURITY](SECURITY.md#cis-level-2)).
+- `cis.nix`: the CIS controls no other module holds; access so far, the
+  rest in M2 ([SECURITY](SECURITY.md#cis-level-2)).
 
 `/etc` (D35): the `perlless` profile mounts it as an overlay whose lower
 layer is an EROFS image in the store, so dm-verity covers it, and whose
