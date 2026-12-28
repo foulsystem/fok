@@ -95,59 +95,59 @@ hardening, banners and GDM: 90 controls.
 | 1.1.2.7.2 | implemented | `/var/log/audit` is mounted `nodev` | tests/disk-image.nix |
 | 1.1.2.7.3 | implemented | `/var/log/audit` is mounted `nosuid` | tests/disk-image.nix |
 | 1.1.2.7.4 | implemented | `/var/log/audit` is mounted `noexec` | tests/disk-image.nix |
-| 1.2.1.1 | open | | |
-| 1.2.1.2 | open | | |
-| 1.2.1.3 | open | | |
-| 1.2.1.4 | open | | |
-| 1.2.1.5 | open | | |
-| 1.2.1.6 | open | | |
-| 1.2.1.7 | open | | |
-| 1.2.1.8 | open | | |
-| 1.2.1.9 | open | | |
-| 1.2.1.10 | open | | |
-| 1.2.1.11 | open | | |
-| 1.2.1.12 | open | | |
-| 1.2.1.13 | open | | |
-| 1.2.1.14 | open | | |
-| 1.2.1.15 | open | | |
-| 1.2.2.1 | open | | |
+| 1.2.1.1 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.2 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.3 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.4 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.5 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.6 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.7 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.8 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.9 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.10 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.11 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.12 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.13 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.14 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.1.15 | adapted | No apt and no repository: a node runs the image it booted, and has no package manager (D12) | tests/programs.nix |
+| 1.2.2.1 | adapted | Updates come as a new image, whose machine replaces the node (D12). The NixOS release it is built from is still supported | tests/node.nix |
 | 1.3.1.1 | adapted | The parser is in the system, which loads its profiles at boot. The tools that edit profiles are not: profiles change with a release | tests/node.nix |
 | 1.3.1.2 | implemented | `apparmor` is in `lsm=`, and in the list the kernel reports | tests/kernel.nix |
 | 1.3.1.3 | adapted | Every profile enforces but `runc`, which allows everything: containerd starts containers with it, and privileged ones stay under it | tests/cluster.nix |
 | 1.3.1.4 | implemented | `kernel.apparmor_restrict_unprivileged_unconfined` is 1 | tests/cluster.nix |
-| 1.4.1 | open | | |
-| 1.4.2 | open | | |
+| 1.4.1 | adapted | No boot loader, so no menu or editor to protect: the firmware starts the unified kernel image (D7) | tests/disk-image.nix, tests/programs.nix |
+| 1.4.2 | adapted | No boot loader, so no configuration of one: the kernel's command line is inside the unified kernel image (D7) | tests/disk-image.nix, tests/programs.nix |
 | 1.5.1 | implemented | `fs.protected_hardlinks` is 1 | tests/cluster.nix |
 | 1.5.2 | implemented | `fs.protected_symlinks` is 1 | tests/cluster.nix |
 | 1.5.3 | adapted | `kernel.yama.ptrace_scope` is 2, where ComplianceAsCode's rule sets 1: attaching to a process takes `CAP_SYS_PTRACE` | tests/cluster.nix |
 | 1.5.4 | implemented | `fs.suid_dumpable` is 0 | tests/cluster.nix |
 | 1.5.5 | implemented | `kernel.dmesg_restrict` is 1 | tests/cluster.nix |
-| 1.5.6 | open | | |
-| 1.5.7 | open | | |
+| 1.5.6 | implemented | No prelink | tests/programs.nix |
+| 1.5.7 | implemented | No apport | tests/programs.nix |
 | 1.5.8 | adapted | `kernel.kptr_restrict` is 2, where ComplianceAsCode's rule sets 1: kernel addresses are hidden from root too | tests/cluster.nix |
 | 1.5.9 | implemented | `kernel.randomize_va_space` is 2 | tests/cluster.nix |
-| 1.5.10 | open | | |
-| 1.5.11 | open | | |
-| 1.5.12 | open | | |
-| 1.6.1 | open | | |
-| 1.6.2 | open | | |
-| 1.6.3 | open | | |
-| 1.6.4 | open | | |
-| 1.6.5 | open | | |
-| 1.6.6 | open | | |
-| 1.6.7 | open | | |
-| 1.6.8 | open | | |
-| 1.6.9 | open | | |
-| 1.6.10 | open | | |
-| 1.6.11 | open | | |
-| 1.6.12 | open | | |
-| 1.7.1 | open | | |
-| 1.7.2 | open | | |
-| 1.7.3 | open | | |
-| 1.7.4 | open | | |
-| 1.7.5 | open | | |
-| 1.7.6 | open | | |
-| 1.7.7 | open | | |
+| 1.5.10 | implemented | A hard limit of 0 for every login session | tests/node.nix |
+| 1.5.11 | implemented | `ProcessSizeMax=0` | tests/node.nix |
+| 1.5.12 | implemented | `Storage=none`: a crash is logged, and its memory is not kept | tests/node.nix |
+| 1.6.1 | adapted | No message of the day, and no `pam_motd`: the warning is shown before the login | tests/node.nix |
+| 1.6.2 | implemented | The warning, without the system's name or version | tests/node.nix |
+| 1.6.3 | implemented | sshd shows `/etc/issue.net`: the warning, without the system's name or version | tests/node.nix |
+| 1.6.4 | adapted | No message of the day, and no `pam_motd`: the warning is shown before the login | tests/node.nix |
+| 1.6.5 | implemented | sshd shows `/etc/issue.net`: the warning, without the system's name or version | tests/node.nix |
+| 1.6.6 | adapted | No message of the day, and no `pam_motd`: the warning is shown before the login | tests/node.nix |
+| 1.6.7 | implemented | Read-only, and root's | tests/node.nix |
+| 1.6.8 | implemented | Read-only, and root's | tests/node.nix |
+| 1.6.9 | adapted | No message of the day, and no `pam_motd`: the warning is shown before the login | tests/node.nix |
+| 1.6.10 | implemented | Read-only, and root's | tests/node.nix |
+| 1.6.11 | adapted | No update notifier: it announces the updates of apt, which a node does not have | tests/programs.nix |
+| 1.6.12 | adapted | No update notifier: it announces the updates of apt, which a node does not have | tests/programs.nix |
+| 1.7.1 | adapted | No graphical login: neither GDM nor an X server is in the image | tests/programs.nix |
+| 1.7.2 | adapted | No graphical login: neither GDM nor an X server is in the image | tests/programs.nix |
+| 1.7.3 | adapted | No graphical login: neither GDM nor an X server is in the image | tests/programs.nix |
+| 1.7.4 | adapted | No graphical login: neither GDM nor an X server is in the image | tests/programs.nix |
+| 1.7.5 | adapted | No graphical login: neither GDM nor an X server is in the image | tests/programs.nix |
+| 1.7.6 | implemented | Neither GDM, an X server nor Xwayland is in the image | tests/programs.nix |
+| 1.7.7 | implemented | Neither GDM, an X server nor Xwayland is in the image | tests/programs.nix |
 
 ### Section 2
 
@@ -155,51 +155,51 @@ Services, clients, time synchronisation and job schedulers: 45 controls.
 
 | Control | Status | How, or why not | Test |
 |---|---|---|---|
-| 2.1.1 | open | | |
-| 2.1.2 | open | | |
-| 2.1.3 | open | | |
-| 2.1.4 | open | | |
-| 2.1.5 | open | | |
-| 2.1.6 | open | | |
-| 2.1.7 | open | | |
-| 2.1.8 | open | | |
-| 2.1.9 | open | | |
-| 2.1.10 | open | | |
-| 2.1.11 | open | | |
-| 2.1.12 | open | | |
-| 2.1.13 | open | | |
-| 2.1.14 | open | | |
-| 2.1.15 | open | | |
-| 2.1.16 | open | | |
-| 2.1.17 | open | | |
-| 2.1.18 | open | | |
-| 2.1.19 | open | | |
-| 2.1.20 | open | | |
-| 2.1.21 | open | | |
-| 2.1.22 | open | | |
-| 2.1.23 | open | | |
-| 2.2.1 | open | | |
-| 2.2.2 | open | | |
-| 2.2.3 | open | | |
-| 2.2.4 | open | | |
-| 2.2.5 | open | | |
-| 2.2.6 | open | | |
-| 2.3.1.1 | open | | |
-| 2.3.2.1 | open | | |
-| 2.3.2.2 | open | | |
-| 2.3.3.1 | open | | |
-| 2.3.3.2 | open | | |
-| 2.3.3.3 | open | | |
-| 2.4.1.1 | open | | |
-| 2.4.1.2 | open | | |
-| 2.4.1.3 | open | | |
-| 2.4.1.4 | open | | |
-| 2.4.1.5 | open | | |
-| 2.4.1.6 | open | | |
-| 2.4.1.7 | open | | |
-| 2.4.1.8 | open | | |
-| 2.4.1.9 | open | | |
-| 2.4.2.1 | open | | |
+| 2.1.1 | implemented | No automounter | tests/programs.nix |
+| 2.1.2 | implemented | No Avahi | tests/programs.nix |
+| 2.1.3 | implemented | No DHCP server | tests/programs.nix |
+| 2.1.4 | implemented | No DNS server for others: systemd-resolved answers the node alone | tests/programs.nix |
+| 2.1.5 | implemented | No dnsmasq | tests/programs.nix |
+| 2.1.6 | implemented | No such server runs. Busybox, which cloud-init needs for its DHCP client, holds one that is on no PATH | tests/node.nix, tests/programs.nix |
+| 2.1.7 | implemented | No LDAP server | tests/programs.nix |
+| 2.1.8 | implemented | No mail access server | tests/programs.nix |
+| 2.1.9 | implemented | No NFS server | tests/programs.nix |
+| 2.1.10 | implemented | No NIS server | tests/programs.nix |
+| 2.1.11 | implemented | No print server | tests/programs.nix |
+| 2.1.12 | implemented | No rpcbind | tests/programs.nix |
+| 2.1.13 | implemented | No rsync | tests/programs.nix |
+| 2.1.14 | implemented | No Samba | tests/programs.nix |
+| 2.1.15 | implemented | No SNMP server | tests/programs.nix |
+| 2.1.16 | implemented | No such server runs. Busybox, which cloud-init needs for its DHCP client, holds one that is on no PATH | tests/node.nix, tests/programs.nix |
+| 2.1.17 | implemented | No such server runs. Busybox, which cloud-init needs for its DHCP client, holds one that is on no PATH | tests/node.nix, tests/programs.nix |
+| 2.1.18 | implemented | No web proxy | tests/programs.nix |
+| 2.1.19 | implemented | No such server runs. Busybox, which cloud-init needs for its DHCP client, holds one that is on no PATH | tests/node.nix, tests/programs.nix |
+| 2.1.20 | implemented | No xinetd | tests/programs.nix |
+| 2.1.21 | implemented | No X server | tests/programs.nix |
+| 2.1.22 | implemented | No such server runs. Busybox, which cloud-init needs for its DHCP client, holds one that is on no PATH | tests/node.nix, tests/programs.nix |
+| 2.1.23 | adapted | Before it joins a cluster, a node listens for SSH and its DHCP lease only. The list for a node in a cluster comes with M4 | tests/node.nix |
+| 2.2.1 | implemented | No NIS client | tests/programs.nix |
+| 2.2.2 | implemented | No rsh client | tests/programs.nix |
+| 2.2.3 | implemented | No talk client | tests/programs.nix |
+| 2.2.4 | adapted | No such client in the image but one: busybox, which cloud-init needs for its DHCP client, holds one that is on no PATH | tests/programs.nix |
+| 2.2.5 | implemented | No LDAP client | tests/programs.nix |
+| 2.2.6 | adapted | No such client in the image but one: busybox, which cloud-init needs for its DHCP client, holds one that is on no PATH | tests/programs.nix |
+| 2.3.1.1 | implemented | chrony alone | tests/node.nix |
+| 2.3.2.1 | adapted | chrony, not systemd-timesyncd (D34) | tests/node.nix |
+| 2.3.2.2 | adapted | chrony, not systemd-timesyncd (D34) | tests/node.nix |
+| 2.3.3.1 | implemented | NixOS's pool of servers. Authenticated ones come with M4 (D34) | tests/node.nix |
+| 2.3.3.2 | implemented | Its user is `chrony` | tests/node.nix |
+| 2.3.3.3 | implemented | chrony alone | tests/node.nix |
+| 2.4.1.1 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
+| 2.4.1.2 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
+| 2.4.1.3 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
+| 2.4.1.4 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
+| 2.4.1.5 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
+| 2.4.1.6 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
+| 2.4.1.7 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
+| 2.4.1.8 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
+| 2.4.1.9 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
+| 2.4.2.1 | adapted | Neither cron nor at: systemd's timers are the only scheduler, and root alone adds one to the system | tests/programs.nix |
 
 ### Section 3
 
@@ -235,7 +235,7 @@ Network devices, network kernel modules and network sysctls: 37 controls.
 | 3.3.1.16 | implemented | `net.ipv4.conf.all.log_martians` is 1, as on every interface | tests/cluster.nix |
 | 3.3.1.17 | implemented | `net.ipv4.conf.default.log_martians` is 1, as on every interface | tests/cluster.nix |
 | 3.3.1.18 | implemented | `net.ipv4.tcp_syncookies` is 1 | tests/cluster.nix |
-| 3.3.1.19 | open | | |
+| 3.3.1.19 | implemented | 0 on every interface | tests/cluster.nix |
 | 3.3.2.1 | adapted | IPv6 is off (D15): the kernel has no `net.ipv6` sysctl to set | tests/kernel.nix |
 | 3.3.2.2 | adapted | IPv6 is off (D15): the kernel has no `net.ipv6` sysctl to set | tests/kernel.nix |
 | 3.3.2.3 | adapted | IPv6 is off (D15): the kernel has no `net.ipv6` sysctl to set | tests/kernel.nix |
@@ -251,11 +251,11 @@ The host firewall: 5 controls.
 
 | Control | Status | How, or why not | Test |
 |---|---|---|---|
-| 4.1.1 | open | | |
-| 4.1.2 | open | | |
-| 4.1.3 | open | | |
-| 4.1.4 | open | | |
-| 4.1.5 | open | | |
+| 4.1.1 | waived | No firewall of the node's own: Cilium's host firewall, whose rules are the cluster's (D29, R20) | |
+| 4.1.2 | waived | No firewall of the node's own: Cilium's host firewall, whose rules are the cluster's (D29, R20) | |
+| 4.1.3 | waived | No firewall of the node's own: Cilium's host firewall, whose rules are the cluster's (D29, R20) | |
+| 4.1.4 | waived | No firewall of the node's own: Cilium's host firewall, whose rules are the cluster's (D29, R20) | |
+| 4.1.5 | waived | No firewall of the node's own: Cilium's host firewall, whose rules are the cluster's (D29, R20) | |
 
 ### Section 5
 
@@ -423,44 +423,44 @@ Access to system files, users and groups: 24 controls.
 
 | Control | Status | How, or why not | Test |
 |---|---|---|---|
-| 7.1.1 | open | | |
-| 7.1.2 | open | | |
-| 7.1.3 | open | | |
-| 7.1.4 | open | | |
-| 7.1.5 | open | | |
-| 7.1.6 | open | | |
-| 7.1.7 | open | | |
-| 7.1.8 | open | | |
-| 7.1.9 | open | | |
-| 7.1.10 | open | | |
-| 7.1.11 | open | | |
-| 7.1.12 | open | | |
-| 7.1.13 | open | | |
-| 7.2.1 | open | | |
-| 7.2.2 | open | | |
-| 7.2.3 | open | | |
-| 7.2.4 | open | | |
-| 7.2.5 | open | | |
-| 7.2.6 | open | | |
-| 7.2.7 | open | | |
-| 7.2.8 | open | | |
-| 7.2.9 | open | | |
-| 7.2.10 | open | | |
-| 7.2.11 | open | | |
+| 7.1.1 | implemented | Root's, and nobody else writes it | tests/node.nix |
+| 7.1.2 | implemented | Root's, and nobody else writes it | tests/node.nix |
+| 7.1.3 | implemented | Root's, and nobody else writes it | tests/node.nix |
+| 7.1.4 | implemented | Root's, and nobody else writes it | tests/node.nix |
+| 7.1.5 | implemented | Root's, and no other user reads it | tests/node.nix |
+| 7.1.6 | implemented | Root's, and no other user reads it | tests/node.nix |
+| 7.1.7 | implemented | No such file: groups have no password. One that appeared would be checked like `/etc/shadow` | tests/node.nix |
+| 7.1.8 | implemented | No such file: groups have no password. One that appeared would be checked like `/etc/shadow` | tests/node.nix |
+| 7.1.9 | implemented | Read-only, and root's | tests/node.nix |
+| 7.1.10 | implemented | No such file: no old password is kept | tests/node.nix |
+| 7.1.11 | implemented | No file that everyone can write, and no such directory without the sticky bit | tests/node.nix |
+| 7.1.12 | implemented | None | tests/node.nix |
+| 7.1.13 | implemented | Three programs: sudo, sudoedit and `unix_chkpwd`. The test fails on a fourth | tests/node.nix |
+| 7.2.1 | implemented | Every account's is in `/etc/shadow` | tests/node.nix |
+| 7.2.2 | implemented | Every account is locked | tests/node.nix |
+| 7.2.3 | implemented | Every one does | tests/node.nix |
+| 7.2.4 | implemented | No member | tests/node.nix |
+| 7.2.5 | implemented | None | tests/node.nix |
+| 7.2.6 | implemented | None | tests/node.nix |
+| 7.2.7 | implemented | None | tests/node.nix |
+| 7.2.8 | implemented | None | tests/node.nix |
+| 7.2.9 | implemented | Mode 0750 or stricter, and its user's | tests/node.nix |
+| 7.2.10 | implemented | Nobody else writes them, and there is no `.rhosts`, `.forward` or `.netrc` | tests/node.nix |
+| 7.2.11 | implemented | Nobody else writes them | tests/node.nix |
 
 ## Anduril NixOS STIG
 
 | Control | Status | How, or why not | Test |
 |---|---|---|---|
-| V-268078 | open | | |
+| V-268078 | waived | No firewall of the node's own: Cilium's host firewall, whose rules are the cluster's (D29, R20) | |
 | V-268079 | waived | Nodes have no temporary accounts, and are replaced with each release (D12) | |
 | V-268080 | implemented | auditd runs, and writes the records the test looks for | tests/node.nix |
 | V-268081 | adapted | Three failures in 15 minutes lock the account for 15 minutes, not until an administrator unlocks it | tests/node.nix |
-| V-268082 | open | | |
+| V-268082 | adapted | A warning of our own, not the DoW's text, at the console and over SSH | tests/node.nix |
 | V-268083 | adapted | A banner of our own, not the text of the United States' Department of Defense | tests/node.nix |
-| V-268084 | open | | |
+| V-268084 | adapted | No graphical login: neither GDM nor an X server is in the image | tests/programs.nix |
 | V-268085 | implemented | `maxlogins 10` | tests/node.nix |
-| V-268086 | open | | |
+| V-268086 | adapted | No graphical login: neither GDM nor an X server is in the image | tests/programs.nix |
 | V-268087 | waived | No session to lock: an idle shell closes after 15 minutes (5.4.3.2) | |
 | V-268088 | implemented | `LogLevel VERBOSE` | tests/node.nix |
 | V-268089 | adapted | No FIPS mode: ChaCha20 and AES-GCM stay beside AES-CTR | tests/node.nix |
@@ -495,9 +495,9 @@ Access to system files, users and groups: 24 controls.
 | V-268118 | implemented | 640 | tests/node.nix |
 | V-268119 | implemented | `--loginuid-immutable` | tests/node.nix |
 | V-268120 | implemented | 444, in the read-only store | tests/node.nix |
-| V-268121 | open | | |
-| V-268122 | open | | |
-| V-268123 | open | | |
+| V-268121 | implemented | auditd's files and units are root's, and nobody else writes them | tests/node.nix |
+| V-268122 | implemented | auditd's files and units are root's, and nobody else writes them | tests/node.nix |
+| V-268123 | implemented | auditd's files and units are root's, and nobody else writes them | tests/node.nix |
 | V-268124 | waived | No login with certificates before M8 (D28) | |
 | V-268125 | waived | Users' private keys are not on nodes | |
 | V-268126 | waived | No password logs in, and no user sets one | |
@@ -505,7 +505,7 @@ Access to system files, users and groups: 24 controls.
 | V-268128 | waived | No password logs in, and no user sets one | |
 | V-268129 | waived | No password logs in, and no user sets one | |
 | V-268130 | implemented | yescrypt, from `login.defs` | tests/node.nix |
-| V-268131 | open | | |
+| V-268131 | adapted | No such client in the image but one: busybox, which cloud-init needs for its DHCP client, holds one that is on no PATH | tests/programs.nix |
 | V-268132 | waived | No password logs in, and no user sets one | |
 | V-268133 | waived | `pam_unix` applies it to accounts with a locked password too: it would end up refusing their SSH keys | |
 | V-268134 | waived | No password logs in, and no user sets one | |
@@ -513,35 +513,35 @@ Access to system files, users and groups: 24 controls.
 | V-268136 | waived | One factor, a key (D28) | |
 | V-268137 | implemented | `PermitRootLogin no` | tests/node.nix |
 | V-268138 | implemented | root's password is locked | tests/node.nix |
-| V-268139 | open | | |
-| V-268140 | open | | |
-| V-268141 | open | | |
+| V-268139 | waived | No USBGuard: the kernel has no driver for USB storage, and other USB devices are trusted like the machine they are plugged into | |
+| V-268140 | implemented | No file that everyone can write, and no such directory without the sticky bit | tests/node.nix |
+| V-268141 | implemented | TCP syncookies | tests/cluster.nix |
 | V-268142 | implemented | Stricter: `ClientAliveInterval 300` | tests/node.nix |
 | V-268143 | implemented | `ClientAliveCountMax 1` | tests/node.nix |
-| V-268144 | open | | |
+| V-268144 | waived | No disk is encrypted before M3, which encrypts those of bare metal | |
 | V-268145 | waived | No password logs in, and no user sets one | |
-| V-268146 | open | | |
-| V-268147 | open | | |
-| V-268148 | open | | |
-| V-268149 | open | | |
-| V-268150 | open | | |
-| V-268151 | open | | |
-| V-268152 | open | | |
-| V-268153 | open | | |
-| V-268154 | open | | |
+| V-268146 | implemented | The kernel has no driver for it | tests/kernel.nix |
+| V-268147 | implemented | The kernel has no driver for it | tests/kernel.nix |
+| V-268148 | adapted | Every command of a login session is recorded, what sudo runs included. Services are not (R25) | tests/node.nix |
+| V-268149 | waived | NixOS's pool of servers, none of them the USNO's. Authenticated ones come with M4 (D34) | |
+| V-268150 | adapted | chrony, not systemd-timesyncd: it steps the clock when it starts, then corrects it all the time (D34) | tests/node.nix |
+| V-268151 | adapted | chrony, not systemd-timesyncd (D34) | tests/node.nix |
+| V-268152 | adapted | Nobody installs software: Nix is not in the image (D12) | tests/closure.nix |
+| V-268153 | adapted | No AIDE. The programs and the `/etc` of the image are in the store, where dm-verity checks every block read. Changes to `/etc` by a login session are audited | tests/disk-image.nix |
+| V-268154 | adapted | Nothing is installed: Nix is not in the image (D12). The kernel loads signed modules only (D17) | tests/closure.nix, tests/kernel.nix |
 | V-268155 | implemented | `timestamp_timeout=0` | tests/node.nix |
 | V-268156 | waived | Users have no password to give (D28) | |
 | V-268157 | adapted | The same two algorithms, and their encrypt-then-MAC variants | tests/node.nix |
-| V-268158 | open | | |
+| V-268158 | waived | No firewall of the node's own (D29, R20). sshd limits the connections that have not logged in | |
 | V-268159 | implemented | `services.openssh` | tests/node.nix |
-| V-268160 | open | | |
+| V-268160 | implemented | `kernel.kptr_restrict` is 2, stricter than the 1 it asks for | tests/cluster.nix |
 | V-268161 | implemented | `kernel.randomize_va_space` is 2 | tests/cluster.nix |
 | V-268163 | implemented | Rule `permissions` | tests/node.nix |
 | V-268164 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
 | V-268165 | implemented | Every command of a login session is recorded, this one included | tests/node.nix |
 | V-268166 | adapted | Login sessions only: services and pods are not audited (R25) | tests/node.nix |
 | V-268167 | adapted | The whole of `/etc` is watched. Login sessions only: services and pods are not audited (R25) | tests/node.nix |
-| V-268168 | open | | |
+| V-268168 | waived | FIPS mode is not a goal (D6) | |
 | V-268169 | waived | No password logs in, and no user sets one | |
 | V-268170 | waived | No password logs in, and no user sets one | |
 | V-268171 | implemented | `pam_faildelay` in `login`, four seconds: PAM does not read `FAIL_DELAY` | tests/node.nix |
@@ -553,5 +553,5 @@ Access to system files, users and groups: 24 controls.
 | V-268177 | waived | One factor, a key (D28) | |
 | V-268178 | waived | Nothing caches credentials: no SSSD | |
 | V-268179 | waived | No login with certificates before M8 (D28) | |
-| V-268180 | open | | |
+| V-268180 | implemented | The test fails once the NixOS release is no longer supported | tests/node.nix |
 | V-268181 | implemented | `UMASK 077`, NixOS's default | tests/node.nix |
