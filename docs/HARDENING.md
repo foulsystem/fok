@@ -16,8 +16,9 @@ used (risk R15). When adding a value, name its source in the table.
 
 Built so far: the kernel options, the command line but for the rows of M3
 and M6, the sysctls, `rp_filter`, the options of `/proc`, IPE in `lsm=`
-without a policy, the [mounts](#executable-mounts) and the
-[checks](#checks). The services below come with M2, IPE's policy with M3.
+without a policy, the [mounts](#executable-mounts), the
+[services](#services) and the [checks](#checks). IPE's policy comes with
+M3.
 
 ## Kernel options
 
@@ -323,16 +324,28 @@ store.
 
 ## Services
 
-D42. Every systemd service our modules define or change is sandboxed:
-a `CapabilityBoundingSet` short of the full set, and the usual
-`ProtectSystem=`, `PrivateTmp=` and system call filters where they fit.
-A check in `nix flake check` reads the services of the built system and
-fails on one that keeps every capability, unless it is listed with its
-reason (containerd, kubelet, cloud-init: they start containers, mount
-volumes or write users). Test services that break the rule prove the
-check works. As chalkos does (`chalkos-dev/chalkos`
-`nix/checks/hardening.nix:374-414`). The cluster test also records
-`systemd-analyze security` for every service.
+D42. Every systemd service our modules define or change names the
+capabilities it can hold (`CapabilityBoundingSet=`), or is listed with the
+reason it can hold them all. The check `service-capabilities`
+(`tests/services.nix`) holds that list. It finds the services by the file
+that defines them, and fails on one that is neither bounded nor listed, on
+one that only names what it drops (`~`), and on a listed one that no
+longer needs to be. Test services that break the rule prove the check
+works. As chalkos does (`chalkos-dev/chalkos` `5d607e1b`
+`nix/checks/hardening.nix:374-414`).
+
+- Listed: containerd, the kubelet, sshd and cloud-init's four services.
+  AppArmor confines them instead ([SECURITY](SECURITY.md#apparmor)).
+- `fok-images`, the one other service of our own, holds no capability, and
+  has the usual `ProtectSystem=`, `PrivateNetwork=` and system call
+  filter.
+- `systemd-remount-fs` and `user-runtime-dir@`, systemd's own, which we
+  change, hold only what mounting and deleting a user's files take.
+
+The services we do not touch keep what systemd and NixOS give them. The
+cluster test prints `systemd-analyze security` in its log, to be read by
+people: nothing compares it. It leaves out `Type=oneshot` services, such as
+`fok-images` (systemd v262.2 `src/analyze/analyze-security.c:2410`).
 
 ## Checks
 

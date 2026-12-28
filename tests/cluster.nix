@@ -465,6 +465,9 @@ in
             report(worker, "kube-bench-worker.json", "${kubeBench} node"),
         ]
         lynis = report(worker, "lynis-report.dat", "${lynis}")
+        # Read by people, in the log: nothing compares it
+        # (docs/HARDENING.md#services).
+        print(control.succeed("systemd-analyze security --no-pager"))
 
     with subtest("the checkers find what their lists say"):
         results = [

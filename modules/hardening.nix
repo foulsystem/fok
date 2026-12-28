@@ -66,12 +66,15 @@ in
   # (docs/HARDENING.md#executable-mounts). Not in `fileSystems`: every volume's
   # device is below /dev, which NixOS would have to mount before /, and systemd
   # applies no option to /etc once it is mounted.
-  systemd.services.systemd-remount-fs.serviceConfig.ExecStartPost = [
-    (remount "nosuid" "/dev")
-    (remount "nodev,nosuid" "/dev/shm")
-    (remount "nodev,nosuid" "/etc")
-    (remount "nodev,nosuid" "/run")
-  ];
+  systemd.services.systemd-remount-fs.serviceConfig = {
+    CapabilityBoundingSet = "CAP_SYS_ADMIN";
+    ExecStartPost = [
+      (remount "nosuid" "/dev")
+      (remount "nodev,nosuid" "/dev/shm")
+      (remount "nodev,nosuid" "/etc")
+      (remount "nodev,nosuid" "/run")
+    ];
+  };
   boot.specialFileSystems."/run/keys".options = [ "noexec" ];
   # systemd's options (units/dev-hugepages.mount, v262.2), and noexec.
   systemd.units."dev-hugepages.mount" = {
@@ -84,7 +87,14 @@ in
   # A tmpfs for each user who logs in.
   systemd.services."user-runtime-dir@" = {
     overrideStrategy = "asDropin";
-    serviceConfig.ExecStartPost = remount "nodev,nosuid" "/run/user/%i";
+    serviceConfig = {
+      # It mounts the directory, and deletes files of the user when they log out.
+      CapabilityBoundingSet = [
+        "CAP_DAC_OVERRIDE"
+        "CAP_SYS_ADMIN"
+      ];
+      ExecStartPost = remount "nodev,nosuid" "/run/user/%i";
+    };
   };
 
   # Without a policy, IPE allows everything: the policy comes with M3 (D40).
