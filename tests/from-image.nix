@@ -1,6 +1,6 @@
 # Boots a test node from its own disk image, through the firmware, as a virtual
 # machine of a cloud does.
-{
+rec {
   module =
     { lib, ... }:
     {
@@ -52,7 +52,10 @@
 
   # Python statement that creates the disk of a node, before its first start,
   # of the smallest size supported (docs/ARCHITECTURE.md#disk-layout).
-  createDisk =
-    name: node:
-    ''subprocess.run(["${node.virtualisation.qemu.package}/bin/qemu-img", "create", "-f", "qcow2", "-F", "raw", "-b", "${node.system.build.image}/${node.image.filePath}", str(${name}.state_dir / "disk.qcow2"), "32G"], check=True)'';
+  createDisk = name: node: createDiskFrom node.system.build.image name node;
+
+  # The same, from another build of that node's image.
+  createDiskFrom =
+    image: name: node:
+    ''subprocess.run(["${node.virtualisation.qemu.package}/bin/qemu-img", "create", "-f", "qcow2", "-F", "raw", "-b", "${image}/${node.image.filePath}", str(${name}.state_dir / "disk.qcow2"), "32G"], check=True)'';
 }

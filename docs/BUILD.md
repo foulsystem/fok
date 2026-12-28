@@ -100,6 +100,10 @@ stable releases, which reach us with the weekly `flake.lock` update.
 - Signing adds signatures and no code: the kernel, initrd and cmdline
   are Nix build outputs. The signed files are published next to the
   release's store image.
+- `scripts/sign.nu` signs one file, or the unified kernel image inside a
+  disk image, outside of Nix: a key read by a build would end up in the
+  store. `tests/signed-image.nix` runs it with a key made for the test, and
+  the test `disk-image` boots the result.
 - Every release publishes a manifest: the store paths of each system, the
   store images and their root hashes, the signed EFI files and their
   digests, the software bill of materials. The manifest's cosign
