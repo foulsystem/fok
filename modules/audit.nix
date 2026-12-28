@@ -112,10 +112,17 @@ in
   };
 
   # The directories the rules name exist by then.
-  systemd.services.audit-rules-nixos.after = [
-    "auditd.service"
-    "systemd-tmpfiles-setup.service"
-  ];
+  systemd.services.audit-rules-nixos = {
+    after = [
+      "auditd.service"
+      "systemd-tmpfiles-setup.service"
+    ];
+    serviceConfig = {
+      CapabilityBoundingSet = "CAP_AUDIT_CONTROL";
+      # NixOS removes the rules here, which the lock refuses.
+      ExecStopPost = lib.mkForce [ ];
+    };
+  };
   systemd.tmpfiles.settings.audit."/run/faillock".d = {
     mode = "0755";
     user = "root";
