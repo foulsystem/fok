@@ -245,14 +245,20 @@ let
   };
 
   # kube-bench and its checks call `/bin/ps` and its like, which NixOS does
-  # not have: the tools are its `/bin`, in a mount namespace of its own. Its
-  # argument is the targets to check.
+  # not have: the tools are its `/bin`, in a mount namespace of its own. There,
+  # what the kubelet says it runs with takes the place of kubeadm's file, the only
+  # one they read: it does not hold what the system's drop-in sets. The arguments
+  # are the targets to check, and the kubelet's answer.
   kubeBench = pkgs.writeShellScript "kube-bench" ''
     exec ${tools}/bin/unshare --mount -- ${tools}/bin/sh -c '
-      ${tools}/bin/mount --bind ${tools}/bin /bin &&
-        exec ${pkgs.kube-bench}/bin/kube-bench run --benchmark cis-1.12 --json \
-          --config-dir ${pkgs.kube-bench}/share/kube-bench/cfg --targets "$1"
-    ' kube-bench "$1"
+      set -e
+      ${tools}/bin/mount --bind ${tools}/bin /bin
+      ${tools}/bin/jq --exit-status .kubeletconfig "$2" > /run/kubelet-config.json
+      ${tools}/bin/chmod --reference /var/lib/kubelet/config.yaml /run/kubelet-config.json
+      ${tools}/bin/mount --bind /run/kubelet-config.json /var/lib/kubelet/config.yaml
+      exec ${pkgs.kube-bench}/bin/kube-bench run --benchmark cis-1.12 --json \
+        --config-dir ${pkgs.kube-bench}/share/kube-bench/cfg --targets "$1"
+    ' kube-bench "$@"
   '';
 
   # Prints Lynis's report file, which ends with the hardening index when the
@@ -379,6 +385,14 @@ in
             " | grep -q '\"protectKernelDefaults\":true'"
         )
 
+    with subtest("only root reads the network plugin's configuration"):
+        for machine in [control, worker]:
+            machine.succeed("test -f /etc/cni/net.d/05-cilium.conflist")
+            wrong = machine.succeed(
+                "find /etc/cni/net.d -type f '(' -perm /177 -o ! -user root -o ! -group root ')'"
+            )
+            assert wrong == "", wrong
+
     with subtest("what kubeadm wrote survives a reboot"):
         boot = "get node control --output jsonpath={.status.nodeInfo.bootID}"
         before = control.succeed(KUBECTL + boot)
@@ -460,9 +474,16 @@ in
                 stdout=file,
                 check=True,
             )
+        for machine in [control, worker]:
+            answer = report(
+                control,
+                f"configz-{machine.name}.json",
+                KUBECTL + f"get --raw /api/v1/nodes/{machine.name}/proxy/configz",
+            )
+            machine.copy_from_host_via_shell(answer, "/run/configz.json")
         kube_bench = [
-            report(control, "kube-bench-control.json", "${kubeBench} master,etcd,node"),
-            report(worker, "kube-bench-worker.json", "${kubeBench} node"),
+            report(control, "kube-bench-control.json", "${kubeBench} master,etcd,node /run/configz.json"),
+            report(worker, "kube-bench-worker.json", "${kubeBench} node /run/configz.json"),
         ]
         lynis = report(worker, "lynis-report.dat", "${lynis}")
         # Read by people, in the log: nothing compares it

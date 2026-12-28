@@ -34,6 +34,17 @@ let
       protectKernelDefaults = true;
       seccompDefault = true;
       serializeImagePulls = false;
+      # A pod cannot use up the node's process identifiers.
+      podPidsLimit = 4096;
+      # CIS Kubernetes 4.2.12, for TLS 1.2: Go fixes those of 1.3.
+      tlsCipherSuites = [
+        "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+        "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"
+        "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305"
+        "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+        "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+        "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305"
+      ];
     }
   );
 in
@@ -328,6 +339,9 @@ in
       serviceConfig = {
         # Written by kubeadm.
         EnvironmentFile = "-/var/lib/kubelet/kubeadm-flags.env";
+        # kubeadm writes it with mode 644 (cmd/kubeadm/app/phases/kubelet/config.go:218,
+        # v1.36.8). It is not there before kubeadm runs.
+        ExecStartPre = "-${pkgs.coreutils}/bin/chmod --silent 600 /var/lib/kubelet/config.yaml";
         ExecStart = "${package}/bin/kubelet $KUBELET_KUBECONFIG_ARGS $KUBELET_CONFIG_ARGS $KUBELET_KUBEADM_ARGS";
         AppArmorProfile = "kubelet";
         Restart = "always";

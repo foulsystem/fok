@@ -379,7 +379,7 @@ system (D3). What that data holds:
 
   | Owner | Settings |
   |---|---|
-  | System drop-in, in `--config-dir` | `cgroupDriver: systemd`, `resolvConf: /run/systemd/resolve/resolv.conf`, `protectKernelDefaults: true`, `seccompDefault: true`, `serializeImagePulls: false`, `runtimeRequestTimeout`, `shutdownGracePeriod` and `shutdownGracePeriodCriticalPods`, `containerLogMaxSize` and `containerLogMaxFiles`, image garbage collection thresholds sized to `/var` |
+  | System drop-in, in `--config-dir` | `cgroupDriver: systemd`, `resolvConf: /run/systemd/resolve/resolv.conf`, `protectKernelDefaults: true`, `seccompDefault: true`, `podPidsLimit: 4096` (as OpenShift, `openshift/machine-config-operator` `8dbf77f50`, `templates/worker/01-worker-kubelet/_base/files/kubelet.yaml:23`), `tlsCipherSuites` (CIS Kubernetes 4.2.12), `serializeImagePulls: false`, `runtimeRequestTimeout`, `shutdownGracePeriod` and `shutdownGracePeriodCriticalPods`, `containerLogMaxSize` and `containerLogMaxFiles`, image garbage collection thresholds sized to `/var` |
   | Our published templates | `serverTLSBootstrap: true` (D31), `evictionHard`, `systemReserved` and `kubeReserved` in `kube.slice` with `enforceNodeAllocatable`, `nodeDrainTimeout` and `nodeVolumeDetachTimeout` on Machines |
   | The cluster's operator | `maxPods`, labels and taints, anything else |
 
