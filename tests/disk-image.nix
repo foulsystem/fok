@@ -1,10 +1,18 @@
-# The disk image boots by itself: its store is under dm-verity, and the first
-# boot grows the root and creates the other partitions before mounting them. No
-# program runs from what it can write to, but for the listed exceptions (D41).
-{ lib, ... }:
+# The signed disk image boots by itself: its store is under dm-verity, and the
+# first boot grows the root and creates the other partitions before mounting
+# them. No program runs from what it can write to, but for the listed exceptions
+# (D41).
+{ hostPkgs, lib, ... }:
 
 let
   fromImage = import ./from-image.nix;
+  signed =
+    node:
+    hostPkgs.callPackage ./signed-image.nix {
+      inherit (node.system.build) image;
+      inherit (node.image) filePath;
+      inherit (node.image.repart.verityStore) ukiPath;
+    };
 in
 {
   name = "disk-image";
@@ -23,7 +31,7 @@ in
     ''
       import subprocess
 
-      ${fromImage.createDisk "machine" nodes.machine}
+      ${fromImage.createDiskFrom (signed nodes.machine) "machine" nodes.machine}
       ${fromImage.mounts}
 
       CLOUD_INIT = ["/var/lib/cloud/instances", "/var/tmp/cloud-init"]
@@ -64,6 +72,13 @@ in
           assert size > 3500, f"the root did not grow: {size} MiB"
           for path in CREATED:
               machine.succeed(f"touch {path}/kept")
+
+      with subtest("the firmware found the image by its path, without a boot entry"):
+          machine.succeed("grep -qF '[integrity]' /sys/kernel/security/lockdown")
+          entries = "/sys/firmware/efi/efivars/Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-*"
+          machine.succeed(f"ls {entries}")
+          # Names are UTF-16 there.
+          machine.fail(f"cat {entries} | tr -d '\\0' | grep -aiF .efi")
 
       with subtest("a program runs from the exceptions only"):
           check_programs(
