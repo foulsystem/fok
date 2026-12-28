@@ -1,7 +1,7 @@
 # The signed disk image boots by itself: its store is under dm-verity, and the
 # first boot grows the root and creates the other partitions before mounting
 # them. No program runs from what it can write to, but for the listed exceptions
-# (D41).
+# (D41). A corrupted store panics it, and the panic's log survives (D36).
 { hostPkgs, lib, ... }:
 
 let
@@ -24,12 +24,20 @@ in
     ];
     # Without a seed, it waits minutes for a metadata service.
     services.cloud-init.enable = lib.mkForce false;
+    # systemd's default, which the test framework raises to 300: how long an
+    # initrd waits for a store that does not open.
+    boot.initrd.systemd.settings.Manager.DefaultDeviceTimeoutSec = lib.mkForce 90;
   };
 
   testScript =
     { nodes, ... }:
+    let
+      inherit (nodes.machine.virtualisation.qemu) package;
+    in
     ''
+      import json
       import subprocess
+      from datetime import timedelta
 
       ${fromImage.createDiskFrom (signed nodes.machine) "machine" nodes.machine}
       ${fromImage.mounts}
@@ -98,5 +106,38 @@ in
           assert check() == before
           for path in CREATED:
               machine.succeed(f"test -e {path}/kept")
+
+      with subtest("a corrupted store panics, and so does an initrd that fails"):
+          with open("${nodes.machine.system.build.image}/repart-output.json") as report:
+              offsets = {partition["label"]: partition["offset"] for partition in json.load(report)}
+          disk = str(machine.state_dir / "disk.qcow2")
+
+          def snapshot(action):
+              subprocess.run(["${package}/bin/qemu-img", "snapshot", action, "good", disk], check=True)
+
+          def panics(label):
+              """The machine reboots when the first byte of a partition is not
+              the image's; the test's virtual machine then stops."""
+              write = f"write -P 0xff {offsets[label]} 1"
+              subprocess.run(["${package}/bin/qemu-io", "-c", write, disk], check=True)
+              machine.start()
+              machine.wait_for_shutdown(timeout=timedelta(minutes=5))
+              snapshot("-a")
+
+          machine.shutdown()
+          snapshot("-c")
+          # The kernel finds the store's first block changed.
+          panics("store")
+          # The hash tree has lost its signature: the store is never opened.
+          panics("store-verity")
+
+      with subtest("the logs of both panics are in the journal"):
+          machine.start()
+          check()
+          logs = machine.succeed(
+              "journalctl --boot --all --output=cat --output-fields=FILE SYSLOG_IDENTIFIER=systemd-pstore"
+          )
+          for reason in ["dm-verity device corrupted", "sysrq triggered crash"]:
+              assert f"Kernel panic - not syncing: {reason}" in logs, (reason, logs)
     '';
 }
