@@ -94,6 +94,7 @@ in
         lines = machine.succeed("sshd -T -f /etc/ssh/sshd_config").splitlines()
         settings = dict(line.lower().split(" ", 1) for line in lines if " " in line)
         expected = {
+            "banner": "/etc/issue.net",
             "clientalivecountmax": "1",
             "clientaliveinterval": "300",
             "disableforwarding": "yes",
@@ -140,7 +141,12 @@ in
         assert [user[0] for user in passwd if user[2] == "0"] == ["root"], passwd
         assert [user[0] for user in passwd if user[3] == "0"] == ["root"], passwd
         assert [group[0] for group in groups if group[2] == "0"] == ["root"], groups
-        assert len({user[2] for user in passwd}) == len(passwd), passwd
+        for entries in [passwd, groups]:
+            for field in [0, 2]:
+                assert len({entry[field] for entry in entries}) == len(entries), entries
+        assert {user[1] for user in passwd} == {"x"}, passwd
+        assert {user[3] for user in passwd} <= {group[2] for group in groups}, (passwd, groups)
+        assert [group[3] for group in groups if group[0] == "shadow"] in [[], [""]], groups
         shells = [user[0] for user in passwd if not user[6].endswith("/nologin")]
         assert sorted(shells) == ["operator", "root"], shells
         unlocked = [name for name, password in shadow.items() if not password.startswith(("!", "*"))]
@@ -162,7 +168,10 @@ in
             limits = machine.succeed(
                 f"cat $(grep -o 'conf=[^ ]*limits.conf' /etc/pam.d/{service} | cut -d = -f 2)"
             )
-            assert limits.split() == ["*", "hard", "maxlogins", "10"], limits
+            assert [line.split() for line in limits.splitlines()] == [
+                ["*", "hard", "maxlogins", "10"],
+                ["*", "hard", "core", "0"],
+            ], limits
         machine.succeed("grep -Eqx 'UMASK +077' /etc/login.defs")
         machine.succeed("grep -Eqx 'ENCRYPT_METHOD +YESCRYPT' /etc/login.defs")
         consoles = machine.succeed("systemctl cat getty@tty1.service serial-getty@ttyS0.service")
@@ -183,6 +192,96 @@ in
         machine.succeed(ssh + "'bash -lic \"echo timeout \\$TMOUT\"' | grep -qx 'timeout 900'")
         machine.fail(ssh + "'bash -lic \"TMOUT=0 && echo changed\"' | grep -qx changed")
         machine.fail("test -e /run/wrappers/bin/su")
+
+    with subtest("the warning comes before a login"):
+        for path in ["/etc/issue", "/etc/issue.net"]:
+            text = machine.succeed(f"cat {path}")
+            assert text == "Authorized use only. Activity on this system is recorded.\n", (path, text)
+            mode = machine.succeed(f"stat --dereference --format '%a %U %G' {path}").strip()
+            assert mode == "444 root root", (path, mode)
+        machine.fail("test -e /etc/motd")
+        machine.fail("grep -r pam_motd /etc/pam.d/")
+
+    with subtest("a crash leaves no memory behind"):
+        settings = machine.succeed("cat /etc/systemd/coredump.conf").splitlines()
+        assert {"Storage=none", "ProcessSizeMax=0"} <= set(settings), settings
+        machine.succeed(ssh + "'ulimit -Hc' | grep -qx 0")
+        machine.execute("bash -c 'kill -SEGV $$'")
+        machine.wait_until_succeeds(
+            "journalctl --boot --identifier systemd-coredump | grep -q bash",
+            timeout=datetime.timedelta(minutes=1),
+        )
+        dumps = machine.succeed("find /var/lib/systemd/coredump -type f")
+        assert dumps == "", dumps
+
+    with subtest("time"):
+        machine.succeed("systemctl is-active chronyd")
+        machine.fail("systemctl is-active systemd-timesyncd")
+        users = machine.succeed("ps -C chronyd -o user=")
+        assert set(users.split()) == {"chrony"}, users
+        config = machine.succeed("cat $(systemctl cat chronyd | grep -o '/nix/store/[^ ]*chrony.conf')")
+        assert re.search(r"^(pool|server) \S+", config, re.M), config
+        assert re.search(r"^makestep ", config, re.M), config
+
+    with subtest("the release is supported"):
+        end = machine.succeed(". /etc/os-release && echo $SUPPORT_END").strip()
+        assert datetime.date.today() < datetime.date.fromisoformat(end), end
+
+    with subtest("a node listens for SSH and its DHCP lease only"):
+        sockets = [
+            line.split()
+            for line in machine.succeed("ss --no-header --listening --tcp --udp --numeric").splitlines()
+        ]
+        reachable = {
+            (socket[0], socket[4].rsplit(":", 1)[1])
+            for socket in sockets
+            if not socket[4].startswith("127.")
+        }
+        assert ("tcp", "22") in reachable, sockets
+        assert reachable <= {("tcp", "22"), ("udp", "68")}, sockets
+
+    with subtest("files"):
+        def find(tests):
+            # Not the store, which the test shares with its host, nor what the
+            # kernel shows as files.
+            shown = " -o ".join(
+                f"-fstype {fstype}" for fstype in ["9p", "virtiofs", "proc", "sysfs", "cgroup2", "devtmpfs"]
+            )
+            return machine.succeed(
+                f"find / '(' -path /nix -o {shown} ')' -prune -o {tests} -print"
+            ).splitlines()
+
+        setuid = find("-type f -perm /6000")
+        assert sorted(path.rsplit("/", 1)[1] for path in setuid) == ["sudo", "sudoedit", "unix_chkpwd"], setuid
+        capable = machine.succeed("getcap -r /run/wrappers")
+        assert capable == "", capable
+        writable = find("'(' -type f -perm -0002 -o -type d -perm -0002 ! -perm -1000 ')'")
+        assert writable == [], writable
+        unowned = find("'(' -nouser -o -nogroup ')'")
+        assert unowned == [], unowned
+
+        for name in ["passwd", "group", "shadow", "gshadow"]:
+            for path in [f"/etc/{name}", f"/etc/{name}-"]:
+                if machine.execute(f"test -e {path}")[0] != 0:
+                    continue
+                mode, owner = machine.succeed(f"stat --format '%a %U' {path}").split()
+                allowed = 0o640 if "shadow" in name else 0o644
+                assert int(mode, 8) & ~allowed == 0 and owner == "root", (path, mode, owner)
+        shells = machine.succeed("stat --dereference --format '%a %U %G' /etc/shells").strip()
+        assert shells == "444 root root", shells
+        machine.fail("ls -d /etc/security/opasswd /etc/crontab /etc/cron* /etc/at.*")
+        audit = "find -L /etc/audit /etc/systemd/system/audit*.service"
+        wrong = machine.succeed(audit + " '(' ! -user root -o ! -group root -o -perm /022 ')'")
+        assert wrong == "", wrong
+
+        for home in ["/root", "/home/operator"]:
+            mode, owner = machine.succeed(f"stat --format '%a %U' {home}").split()
+            assert int(mode, 8) & ~0o750 == 0, (home, mode)
+            assert owner == home.rsplit("/", 1)[1], (home, owner)
+        loose = machine.succeed("find /root /home -name '.*' -perm /022")
+        assert loose == "", loose
+        trusting = machine.succeed("find /root /home -name .rhosts -o -name .forward -o -name .netrc")
+        assert trusting == "", trusting
 
     with subtest("audit"):
         def recorded(key, text):

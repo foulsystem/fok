@@ -40,6 +40,7 @@ in
     "net.ipv4.conf.*.send_redirects" = 0;
     "net.ipv4.conf.*.accept_source_route" = 0;
     "net.ipv4.conf.*.log_martians" = 1;
+    "net.ipv4.conf.*.route_localnet" = 0;
 
     # Loose on the uplinks. Cilium sets `all` to 0, and needs 0 on its own
     # interfaces: of the patterns that match an interface, systemd-sysctl

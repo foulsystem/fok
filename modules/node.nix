@@ -44,7 +44,14 @@
     ManageForeignRoutes = false;
     ManageForeignRoutingPolicyRules = false;
   };
-  services.resolved.enable = true;
+  services.resolved = {
+    enable = true;
+    # It would answer on every interface.
+    settings.Resolve = {
+      LLMNR = false;
+      MulticastDNS = false;
+    };
+  };
   services.chrony.enable = true;
 
   services.openssh = {
