@@ -11,7 +11,7 @@
 | A disk whose LUKS header is replaced by an attacker's, with the same identifiers, so that our signed initrd boots the attacker's root, which then asks the TPM for the real key | The key is also bound to PCR 15 being zero; the initrd measures every opened volume into PCR 15 and stops if it did not ([below](#disk-encryption)) |
 | Our own installer booted on an installed machine | A different program, so PCR 4 differs and the TPM refuses; with Secure Boot, a different `db` key, so PCR 7 differs (D8, [below](#disk-encryption)). It can still wipe the machine |
 | A compromised container | AppArmor, seccomp by default, CIS Level 2 controls, kernel hardening ([HARDENING](HARDENING.md)), read-only `/nix/store`, signed modules only |
-| Root on a running node loading code into the kernel | Module signature enforcement, lockdown `integrity`, an IPE policy that loads only this release's modules (D40, R26) |
+| Root on a running node loading code into the kernel | Module signature enforcement, which loads only this system's modules (D17), and lockdown `integrity` |
 | Root on a running node, or anyone with the disk, changing the system's files | The store, and the base of `/etc` with D35, is a read-only image checked block by block against a hash in the unified kernel image (dm-verity, [below](#store-integrity)). Root can replace that image on the ESP: Secure Boot then refuses to start it, and without Secure Boot the disk stays closed (PCR 4, bare metal). Not covered: `/etc`'s upper layer, `/var` (R10) |
 | Someone with root on a node erasing the logs of what they did | Logs shipped off the node by the cluster's Vector DaemonSet ([ARCHITECTURE](ARCHITECTURE.md#observability)), with the gaps of R19; audit rules locked (`-e 2`); sessions recorded by `pam_tty_audit` |
 | Someone on the network between nodes reading or changing pod traffic | Cilium's WireGuard encryption between nodes ([ARCHITECTURE](ARCHITECTURE.md#network)) |
@@ -397,7 +397,7 @@ How each area maps to NixOS:
 | Shell timeout, umask | `readonly TMOUT=900` in interactive bash; umask `027` in `environment.extraInit` | |
 | Logging | journald persistent, compressed, size limited ([ARCHITECTURE](ARCHITECTURE.md#observability)); shipped off the node by the cluster's Vector DaemonSet ([ARCHITECTURE](ARCHITECTURE.md#observability)) | Adapted: CIS's remote logging is met by the cluster, not by a node service (R19) |
 | Audit | auditd, rules, rotation ([below](#audit)) | |
-| Kernel module loading after boot | Signature enforcement (D17), IPE policy (D40) | `kernel.modules_disabled` stays 0: Cilium and containerd load modules after boot ([HARDENING](HARDENING.md#sysctls)) |
+| Kernel module loading after boot | Signature enforcement (D17) | `kernel.modules_disabled` stays 0: Cilium and containerd load modules after boot ([HARDENING](HARDENING.md#sysctls)) |
 | Container isolation | kubelet `seccompDefault: true`, AppArmor's container profile, `protectKernelDefaults: true`, at most 4096 processes in a pod | CIS Kubernetes; seccomp is what keeps user namespaces from unprivileged pods |
 
 ### Audit

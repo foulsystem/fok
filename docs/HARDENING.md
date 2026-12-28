@@ -1,7 +1,7 @@
 # Hardening
 
-Kernel options, command line, sysctls, `/proc`, module loading,
-mount options and services of every node. Values
+Kernel options, command line, sysctls, `/proc`, mount options and
+services of every node. Values
 taken one by one from the Kernel Self Protection Project (KSPP),
 `kernel-hardening-checker`, the DISA Anduril NixOS STIG, nix-mineral, the
 NixOS wiki, Cilium's requirements and our Fedora CoreOS node image, each
@@ -15,10 +15,9 @@ Values known to break a node are listed with the reason they are not
 used (risk R15). When adding a value, name its source in the table.
 
 Built so far: the kernel options, the command line but for the rows of M3
-and M6, the sysctls, `rp_filter`, the options of `/proc`, IPE in `lsm=`
-without a policy, the [mounts](#executable-mounts), the
-[services](#services) and the [checks](#checks). IPE's policy comes with
-M3.
+and M6, the sysctls, `rp_filter`, the options of `/proc`, the
+[mounts](#executable-mounts), the [services](#services) and the
+[checks](#checks).
 
 ## Kernel options
 
@@ -70,6 +69,7 @@ kernel can mount or load: one more, after an update of nixpkgs, fails it.
 | `WIREGUARD`, `DM_VERITY`, `EROFS_FS` | kept, as modules | Cilium's encryption between nodes ([ARCHITECTURE](ARCHITECTURE.md#network)); the store image ([SECURITY](SECURITY.md#store-integrity)) |
 | `XFS_FS`, `NFS_FS`, `ISCSI_TCP`, `BLK_DEV_RBD`, `BLK_DEV_NBD`, `DM_CRYPT` | kept, as modules | Storage drivers (CSI) mount network volumes with them (D37) |
 | `NETFILTER_XTABLES_LEGACY` | n | nixpkgs' default on 7.3. Legacy iptables, ebtables and arptables tables are not built; `xt_*` and `NFT_COMPAT` stay for `iptables-nft` and Cilium |
+| `SECURITY_IPE` | n | D40 |
 | `STATIC_USERMODEHELPER` | kept off | Needs a helper binary we do not have; waived |
 | `CFI_CLANG`, `ARM64_BTI_KERNEL` | not set | Need a Clang-built kernel; nixpkgs builds with GCC |
 | `RANDSTRUCT` | not set | BTF, which Cilium's programs need, cannot be built with it (Linux 7.3.10 `lib/Kconfig.debug:401`) |
@@ -96,7 +96,7 @@ or iPXE passes another one: [ARCHITECTURE](ARCHITECTURE.md#boot).
 | `init_on_free=1 page_alloc.shuffle=1 slab_nomerge randomize_kstack_offset=on` | KSPP | `init_on_alloc` is nixpkgs' default. Cost of `init_on_free`: [RESEARCH](RESEARCH.md#cost-of-init_on_free) |
 | `tsx=off` (amd64) | kernel-hardening-checker | nixpkgs builds `X86_INTEL_TSX_MODE_AUTO` (`pkgs/os-specific/linux/kernel/common-config.nix:1613-1614`), which leaves Intel's transactional memory on where the processor is not known to be vulnerable. No workload is expected to need it |
 | `debugfs=off` (amd64), `hash_pointers=always` | KSPP | Cilium runs without debugfs (`tests/cluster.nix`). arm64 does not build debugfs ([Kernel options](#kernel-options)) |
-| `lsm=ipe,landlock,yama,apparmor,bpf` | D5, D40 | Written by NixOS from `security.lsm`, which `security.apparmor` and `modules/hardening.nix` fill (`nixos/modules/security/default.nix:11-45`); the list the kernel reports is asserted (`tests/kernel.nix`). Lockdown is an early security module, active whatever this list. IPE allows everything until it has a policy (Linux 7.3.10 `security/ipe/eval.c:332-336`) |
+| `lsm=landlock,yama,apparmor,bpf` | D5 | Written by NixOS from `security.lsm`, which `security.apparmor` adds to (`nixos/modules/security/default.nix:11-45`); the list the kernel reports is asserted (`tests/kernel.nix`). Lockdown is an early security module, active whatever this list |
 | `usrhash=<root hash>`, `systemd.verity_usr_data=`, `systemd.verity_usr_hash=`, `systemd.verity_usr_options=panic-on-corruption` | D26, D36 | nixpkgs adds the hash when it builds the unified kernel image from the store image ([SECURITY](SECURITY.md#store-integrity)); the device paths on bare metal only |
 | `proc_mem.force_override=ptrace` | KSPP asks `never` | `ptrace` keeps debuggers working in debug containers |
 | `boot.panic_on_fail` | D36 | A failure in the initrd panics, so `panic=10` reboots the machine |
@@ -249,51 +249,6 @@ user added by cloud-init lists its own processes only, and no unit fails
 No service of the system needs the group: one that reads other processes
 would join it. Agents of the cluster reading the host's `/proc` add it to
 `supplementalGroups` ([ARCHITECTURE](ARCHITECTURE.md#observability)).
-
-## Module loading policy
-
-D40, on top of module signatures (D17). IPE is in nixpkgs' kernel from
-6.12 (`SECURITY_IPE`, `pkgs/os-specific/linux/kernel/common-config.nix:825`).
-The policy, as chalkos writes it
-(`chalkos-dev/chalkos` `modules/node/base/module-policy.nix:32-38`):
-
-```
-policy_name=fok policy_version=<year>.<month and day>.<release of the day>
-DEFAULT action=ALLOW
-DEFAULT op=KMODULE action=DENY
-op=KMODULE boot_verified=TRUE action=ALLOW
-op=KMODULE dmverity_roothash=sha256:<usrhash> action=ALLOW
-```
-
-- `policy_version` has three numbers of 16 bits (Linux 7.3.10
-  `security/ipe/policy_parser.c:93-105`), so the release's date is split:
-  `2026.1211.0` for `20261211`.
-- `boot_verified=TRUE` allows modules from the initrd, part of the unified
-  kernel image; the root hash allows the store
-  image of this release only. A module signed by nixpkgs but taken from
-  another release, or written to `/var`, is refused.
-- Only kernel modules: executables are not restricted, since containers
-  run programs from container images, outside the store.
-- The root hash is known only once the store image is built, like
-  `usrhash=`: the policy goes into the unified kernel image as an extra
-  initrd, then is signed in CI with our node key (D40). chalkos
-  reserves a fixed size for it in the archive, so that the signed policy
-  replaces the text in place.
-- The kernel checks that signature against its built-in and secondary
-  keyrings, then the platform keyring, which holds the firmware's `db`
-  (7.3.10 `security/ipe/policy.c:177-190`). chalkos relies on `db`, so it
-  loads no policy without Secure Boot. We embed our node certificate in
-  the kernel image, with the modules' own ([BUILD](BUILD.md#kernel)), so
-  the policy loads everywhere, virtual machines included (to verify, M3).
-  The price: the kernel would also accept a module signed with our node
-  key; the policy still refuses it by origin.
-- IPE is already in `lsm=`, next to AppArmor, without a policy
-  ([Command line](#command-line)). To verify, M3:
-  who can switch IPE to permissive (`CAP_MAC_ADMIN`) under
-  `lockdown=integrity`, and the audit record that shows it; modules
-  loaded as files (`finit_module` with in-kernel decompression of
-  nixpkgs' compressed modules), since one passed through `init_module`
-  has no file and the policy refuses it.
 
 ## Executable mounts
 

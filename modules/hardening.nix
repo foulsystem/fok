@@ -1,6 +1,6 @@
-# The sysctls of every node and its security modules, each with its source in
-# docs/HARDENING.md#sysctls, and the mounts systemd makes. The kubelet's sysctls
-# are in kubernetes.nix, the kernel's options and command line in kernel.nix.
+# The sysctls of every node, each with its source in docs/HARDENING.md#sysctls,
+# and the mounts systemd makes. The kubelet's sysctls are in kubernetes.nix, the
+# kernel's options and command line in kernel.nix.
 { config, pkgs, ... }:
 
 let
@@ -97,7 +97,4 @@ in
       ExecStartPost = remount "nodev,nosuid" "/run/user/%i";
     };
   };
-
-  # Without a policy, IPE allows everything: the policy comes with M3 (D40).
-  security.lsm = [ "ipe" ];
 }

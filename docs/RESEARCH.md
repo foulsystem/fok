@@ -228,11 +228,11 @@ API, Apache-2.0.
   AppArmor, no CIS or STIG claim.
 - **Tests**: boot tests in Go under QEMU with OVMF, Secure Boot and a
   software TPM (`pkg/lab`).
-- **Ideas in our design**: the unified kernel image route (D7), the IPE
-  module policy (D40, with our certificate in the kernel rather than in
-  `db`), the `noexec` mounts (D41), the unit check (D42).
+- **Ideas in our design**: the unified kernel image route (D7), the
+  `noexec` mounts (D41), the unit check (D42).
   Ideas and settings, not code: its project is too young to depend on.
-- **Not taken**: A/B slots (we replace machines, D12), no shell (D28),
+- **Not taken**: the IPE module policy (D40), A/B slots (we replace
+  machines, D12), no shell (D28),
   PCR 7 only (we use PCRs 4, 9 and 15, D8), immutable `/etc` (cloud-init needs
   ours writable, D35), its own bootstrap (we use Cluster API).
 
