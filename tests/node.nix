@@ -42,6 +42,8 @@ in
   nodes.machine = {
     imports = [ ../modules/node.nix ];
     virtualisation.qemu.options = [ "-cdrom ${seed}" ];
+    # The test driver gives root an empty password: back to a node's.
+    users.users.root.hashedPasswordFile = null;
   };
 
   testScript = ''
@@ -81,6 +83,133 @@ in
     with subtest("first boot"):
         host_key = check()
         uid = machine.succeed("id -u operator")
+
+    ssh = (
+        "ssh -i /root/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+        " operator@localhost "
+    )
+
+    with subtest("sshd's settings"):
+        lines = machine.succeed("sshd -T -f /etc/ssh/sshd_config").splitlines()
+        settings = dict(line.lower().split(" ", 1) for line in lines if " " in line)
+        expected = {
+            "clientalivecountmax": "1",
+            "clientaliveinterval": "300",
+            "disableforwarding": "yes",
+            "gssapiauthentication": "no",
+            "hostbasedauthentication": "no",
+            "ignorerhosts": "yes",
+            "kbdinteractiveauthentication": "no",
+            "logingracetime": "60",
+            "loglevel": "verbose",
+            "macs": "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256",
+            "maxauthtries": "3",
+            "maxsessions": "10",
+            "maxstartups": "10:30:60",
+            "passwordauthentication": "no",
+            "permitemptypasswords": "no",
+            "permitrootlogin": "no",
+            "permituserenvironment": "no",
+            "usepam": "yes",
+        }
+        # An option this sshd was built without is not in the list.
+        found = {key: settings.get(key, "no") for key in expected}
+        assert found == expected, found
+        weak = [
+            name
+            for key in ["ciphers", "kexalgorithms"]
+            for name in settings[key].split(",")
+            if re.search(r"cbc|3des|arcfour|sha1$", name)
+        ]
+        assert weak == [], weak
+        assert "mlkem768x25519-sha256" in settings["kexalgorithms"], settings["kexalgorithms"]
+        machine.succeed(ssh + "true 2>&1 | grep -q 'Authorized use only'")
+        keys = machine.succeed("stat --format '%a %U %G' /etc/ssh/ssh_host_*_key")
+        assert set(keys.splitlines()) == {"600 root root"}, keys
+        keys = machine.succeed("stat --format '%a %U %G' /etc/ssh/ssh_host_*_key.pub")
+        assert set(keys.splitlines()) == {"644 root root"}, keys
+        config = machine.succeed("stat --dereference --format '%a %U %G' /etc/ssh/sshd_config")
+        assert config.strip() == "444 root root", config
+        machine.fail("test -e /etc/ssh/sshd_config.d")
+
+    with subtest("accounts"):
+        passwd = [line.split(":") for line in machine.succeed("cat /etc/passwd").splitlines()]
+        shadow = dict(line.split(":")[:2] for line in machine.succeed("cat /etc/shadow").splitlines())
+        groups = [line.split(":") for line in machine.succeed("cat /etc/group").splitlines()]
+        assert [user[0] for user in passwd if user[2] == "0"] == ["root"], passwd
+        assert [user[0] for user in passwd if user[3] == "0"] == ["root"], passwd
+        assert [group[0] for group in groups if group[2] == "0"] == ["root"], groups
+        assert len({user[2] for user in passwd}) == len(passwd), passwd
+        shells = [user[0] for user in passwd if not user[6].endswith("/nologin")]
+        assert sorted(shells) == ["operator", "root"], shells
+        unlocked = [name for name, password in shadow.items() if not password.startswith(("!", "*"))]
+        assert unlocked == [], unlocked
+        machine.fail("grep nologin /etc/shells")
+        machine.fail("grep -r nullok /etc/pam.d/")
+
+    with subtest("sudo and PAM"):
+        machine.succeed("grep -qx 'Defaults use_pty' /etc/sudoers")
+        machine.succeed("grep -qx 'Defaults timestamp_timeout=0' /etc/sudoers")
+        machine.fail("grep -rF '!authenticate' /etc/sudoers /etc/sudoers.d")
+        machine.fail("grep -r remember= /etc/pam.d/")
+        for service in ["login", "sudo"]:
+            rules = machine.succeed(f"grep pam_faillock.so /etc/pam.d/{service}")
+            for setting in ["deny=3", "even_deny_root", "fail_interval=900", "root_unlock_time=60", "unlock_time=900"]:
+                assert len(re.findall(rf" {setting}\b", rules)) == 2, (service, setting, rules)
+        machine.succeed("grep -q 'pam_faildelay.so delay=4000000' /etc/pam.d/login")
+        for service in ["login", "sshd"]:
+            limits = machine.succeed(
+                f"cat $(grep -o 'conf=[^ ]*limits.conf' /etc/pam.d/{service} | cut -d = -f 2)"
+            )
+            assert limits.split() == ["*", "hard", "maxlogins", "10"], limits
+        machine.succeed("grep -Eqx 'UMASK +077' /etc/login.defs")
+        machine.succeed("grep -Eqx 'ENCRYPT_METHOD +YESCRYPT' /etc/login.defs")
+        consoles = machine.succeed("systemctl cat getty@tty1.service serial-getty@ttyS0.service")
+        assert "agetty" in consoles, consoles
+        assert "--autologin" not in consoles, consoles
+
+    with subtest("shells"):
+        # The directories root's commands come from are root's alone to write.
+        path = machine.succeed(ssh + "'sudo -n -i printenv PATH'").strip().split(":")
+        assert all(directory.startswith("/") for directory in path), path
+        writable = machine.succeed(
+            f"find -L {' '.join(path)} -maxdepth 0 '(' ! -user root -o -perm /022 ')' 2>/dev/null || true"
+        )
+        assert writable == "", writable
+        for command in ["bash -lc umask", "sudo -n -i umask"]:
+            mask = machine.succeed(ssh + f"'{command}'").strip()
+            assert mask == "0027", (command, mask)
+        machine.succeed(ssh + "'bash -lic \"echo timeout \\$TMOUT\"' | grep -qx 'timeout 900'")
+        machine.fail(ssh + "'bash -lic \"TMOUT=0 && echo changed\"' | grep -qx changed")
+        machine.fail("test -e /run/wrappers/bin/su")
+
+    with subtest("a user has a limited number of sessions"):
+        sessions = ssh.replace("ssh ", "ssh -f ", 1) + "sleep 600 >/dev/null 2>&1"
+        machine.succeed(f"for _ in $(seq 10); do {sessions} || true; done")
+        machine.fail(ssh + "true")
+        machine.succeed("journalctl --boot | grep -q 'Too many logins (max 10) for operator'")
+        machine.succeed("pkill -u operator sleep")
+        machine.wait_until_succeeds(ssh + "true")
+
+    with subtest("three wrong passwords lock an account"):
+        def sudo(password):
+            return f"echo {password} | runuser -u guessed -- /run/wrappers/bin/sudo -S true"
+
+        machine.succeed("useradd --groups wheel guessed && echo guessed:right | chpasswd")
+        machine.succeed("grep -q '^guessed:\$y\$' /etc/shadow")
+        # sudo asks again after a wrong password, and the end of its input would
+        # count as one more.
+        machine.succeed("echo 'Defaults:guessed passwd_tries=1' > /etc/sudoers.d/guessed")
+        machine.succeed(sudo("right"))
+        for _ in range(3):
+            machine.fail(sudo("wrong"))
+        machine.fail(sudo("right"))
+        machine.succeed("faillock --user guessed --reset")
+        # A success forgets the failures before it.
+        for password in ["wrong", "wrong", "right", "wrong", "wrong"]:
+            machine.execute(sudo(password))
+        machine.succeed(sudo("right"))
+        machine.succeed("userdel guessed && rm /etc/sudoers.d/guessed")
 
     with subtest("after a reboot"):
         machine.shutdown()

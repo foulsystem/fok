@@ -95,6 +95,8 @@
         owner @{PROC}/@{pid}/{fd/,limits,mounts,uid_map} r,
         @{run}/sshd.pid rw,
         @{run}/systemd/io.systemd.Login rw,
+        # pam_limits counts a user's sessions, and skips those it cannot read.
+        @{run}/systemd/sessions/{,*} r,
         @{run}/systemd/{notify,journal/dev-log} w,
         # The same two, as the kernel names them from another mount namespace.
         /systemd/{notify,journal/dev-log} w,
