@@ -5,6 +5,7 @@
 {
   imports = [
     ./apparmor.nix
+    ./cis.nix
     ./hardening.nix
     ./kernel.nix
     "${modulesPath}/profiles/minimal.nix"
