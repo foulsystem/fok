@@ -526,8 +526,8 @@ read under AppArmor and `hidepid`: to verify, M4.
   its position in a host directory (`/var/lib/vector`), so that logs
   written before it starts, at boot or while it restarts, are shipped
   once it runs.
-- journald: compressed, `SystemMaxUse` half of `/var/log`'s size (set
-  with Q5, proposed), `RateLimitBurst` at systemd's default. Container logs: by
+- journald: compressed, `SystemMaxUse` 2 GiB, half of `/var/log`'s size
+  (Q5), `RateLimitBurst` at systemd's default. Container logs: by
   kubelet's `containerLogMaxSize` and `containerLogMaxFiles`
   ([Kubernetes](#kubernetes)).
 - A kernel panic's log is saved in EFI variables (pstore) and read into

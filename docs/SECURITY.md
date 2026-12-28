@@ -306,8 +306,7 @@ D28: SSH stays on, for debugging.
   `sudo` line: cloud-init writes it to `/etc/sudoers.d`, which NixOS's
   sudoers does not include, so our module adds `@includedir
   /etc/sudoers.d` (`security.sudo.extraConfig`, `tests/node.nix`). Every
-  session audited (`pam_tty_audit`, auditd rules on `sudo` and on changes
-  to users, [Audit](#audit)).
+  session audited ([Audit](#audit)).
 - A node someone logged into is a node to replace (D12): changes made by
   hand do not survive the next release, and the store cannot be changed
   ([Store integrity](#store-integrity)).
@@ -403,49 +402,41 @@ How each area maps to NixOS:
 
 ### Audit
 
-`security.auditd.enable` with its freeform `security.auditd.settings`
-(`auditd.conf`), and `security.audit.rules`; kernel arguments in
-[HARDENING](HARDENING.md#command-line). Rules locked with `-e 2`.
+`modules/audit.nix`: auditd, its rules, and journald's settings; kernel
+arguments in [HARDENING](HARDENING.md#command-line).
 
 CIS asks for keeping every log, and for halting the machine when the audit
 disk is full. Halting makes "fill the audit log" a way to stop nodes, and
-keeping every log fills the disk (D16):
+keeping every log fills the disk. Those two controls are waived (D16):
+auditd keeps eight files of 32 MiB and rotates them, also when the disk is
+full.
 
-```
-max_log_file = 32
-num_logs = 8
-max_log_file_action = rotate
-space_left_action = syslog
-admin_space_left_action = rotate
-disk_full_action = rotate
-disk_error_action = syslog
-```
-
-- Those two controls are waived, for node availability.
-- Rules for privileged commands: one per setuid or setgid binary, which on
-  NixOS are only the wrappers in `/run/wrappers/bin`
-  (`security.wrappers`). The list is generated from the system's
-  configuration at build time, so it is complete by construction.
-- Rules naming paths (`/etc/passwd`, `/etc/sudoers`, ...) watch files of
-  the `/etc` overlay (D35). That a watch fires on a file of the overlay,
-  and on one that is a symlink into the store: to verify, M2.
+- The rules record what people do on a node: every command of a login
+  session, what it writes in `/etc` and `/var/log`, the files it was refused,
+  and its changes to permissions, mounts, modules, the clock and the host
+  name. `pam_tty_audit` adds what is typed at the console and over SSH.
+- Every command is recorded, so no list of privileged programs has to be
+  kept, and a setuid program added later is covered.
+- `/etc` and `/var/log` are watched as directories. A watch on one file
+  compares inode numbers (`kernel/audit_watch.c:128`), and the `/etc` overlay
+  gives a file another one at its first write
+  (`fs/overlayfs/inode.c:1285`). A directory rule looks at the parents of the
+  name (`handle_path`, `kernel/auditsc.c:2089`), and holds when a file is
+  replaced (`tests/node.nix`).
+- Processes with no login session, that is services and every pod, are not
+  audited: `-a task,never -F auid=unset`. The rules then cost nothing on the
+  pods' path. What pods do is the job of the cluster's runtime security tool.
+  From our Fedora CoreOS node image; a deviation from CIS, recorded in
+  [CIS](CIS.md). It also hides what services and pods write in `/etc` (R25).
+  The kernel writes `NETFILTER_CFG` and `BPF` records for them all the same,
+  and Cilium causes many: two more rules drop those.
+- The rules are locked (`-e 2`): root changes them only with a reboot. A rule
+  that fails to load leaves the others in place, and its unit failed.
 - Shipping is not the OS's job: the cluster's Vector DaemonSet reads
-  `/var/log/audit` ([ARCHITECTURE](ARCHITECTURE.md#observability)). The OS guarantees the files exist,
-  rotate, and are readable by that agent.
+  `/var/log/audit` ([ARCHITECTURE](ARCHITECTURE.md#observability)). The OS
+  guarantees the files exist, rotate, and are readable by that agent.
 - journald does not replace auditd: `systemd-journald-audit.socket` is
   masked, so that records are not stored twice.
-- Processes with no login session, that is services and every pod, are
-  not audited: `-a task,never -F auid=unset`, and netfilter
-  configuration records from them are dropped (`-a always,exclude -F
-  msgtype=NETFILTER_CFG -F auid=unset`; Cilium rewrites rules often).
-  The syscall rules then cost nothing on the pods' path. What the rules
-  record is what people do on the node; what pods do is the job of the
-  cluster's runtime security tool. From our Fedora CoreOS node image;
-  a deviation from CIS's "all privileged commands" for container
-  processes, recorded in [CIS](CIS.md). It also blinds the file watches
-  to changes made by services and pods (R25).
-- `pam_tty_audit` for every user Cluster API creates: keystrokes of
-  interactive sessions go to the audit log.
 
 ### Checks
 
