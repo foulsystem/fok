@@ -48,6 +48,11 @@ in
   kernel-outputs = keep "kernel-outputs" [ (node [ ]).boot.kernelPackages.kernel ];
   kubernetes-outputs = keep "kubernetes-outputs" ([ kubernetes.package ] ++ kubernetes.images);
 
+  programs = import ./programs.nix {
+    inherit pkgs;
+    system = (node [ ]).system.build.toplevel;
+  };
+
   service-capabilities = import ./services.nix {
     inherit pkgs;
     system = system [ ];

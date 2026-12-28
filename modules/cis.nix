@@ -3,7 +3,6 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 
@@ -21,6 +20,7 @@ let
     root_unlock_time = 60;
     unlock_time = 900;
   };
+  warning = "Authorized use only. Activity on this system is recorded.\n";
   countFailures =
     service:
     let
@@ -65,9 +65,7 @@ in
 
   config = {
     services.openssh.settings = {
-      Banner = "${pkgs.writeText "ssh-banner" ''
-        Authorized use only. Activity on this system is recorded.
-      ''}";
+      Banner = "/etc/issue.net";
       ClientAliveCountMax = 1;
       ClientAliveInterval = 300;
       DisableForwarding = true;
@@ -90,8 +88,36 @@ in
       Defaults timestamp_timeout=0
     '';
 
-    # Only root can run it: sudo is the way to another account.
-    security.wrappers.su.enable = false;
+    # Before a login, at the console and over SSH.
+    environment.etc = {
+      issue.text = warning;
+      "issue.net".text = warning;
+    };
+
+    # Only root can run them: sudo is the way to another account, and no user has
+    # a password, a volume to mount or a user namespace to map.
+    security.wrappers =
+      lib.genAttrs
+        [
+          "chsh"
+          "mount"
+          "newgidmap"
+          "newgrp"
+          "newuidmap"
+          "passwd"
+          "sg"
+          "su"
+          "umount"
+        ]
+        (_: {
+          enable = false;
+        });
+
+    # A crash is logged, and its memory is not kept.
+    systemd.coredump.settings.Coredump = {
+      ProcessSizeMax = 0;
+      Storage = "none";
+    };
 
     # Not sshd: it takes keys only, and failures at the console must not lock a
     # key out.
@@ -111,6 +137,12 @@ in
         type = "hard";
         item = "maxlogins";
         value = 10;
+      }
+      {
+        domain = "*";
+        type = "hard";
+        item = "core";
+        value = 0;
       }
     ];
 
