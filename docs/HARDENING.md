@@ -148,7 +148,7 @@ Every node:
 | `user.max_user_namespaces` | default | | 0 breaks pods with `hostUsers: false`. containerd's default seccomp profile allows `unshare` and `clone` of namespaces only with `CAP_SYS_ADMIN`, and kubelet `seccompDefault: true` applies it to every pod |
 | `kernel.modules_disabled` | 0 | | Cilium and containerd make the kernel load modules after boot (`vxlan`, `cls_bpf`, `xt_*`, `overlay`); `security.lockKernelModules` locks before Cilium runs. Integrity comes from signatures (D17). Lock later, once those are built in, behind a Cilium test |
 | `net.ipv4.ip_forward` | 1 | kubeadm preflight | CIS waiver |
-| `net.ipv4.conf.*`: `accept_redirects`, `secure_redirects`, `send_redirects`, `accept_source_route` 0; `log_martians` 1 | every interface | CIS, which asks for `all` and `default` | An interface that exists before systemd-sysctl runs keeps the kernel's values whatever `default` says, and the kernel sends redirects when either `all` or the interface says so. systemd applies a pattern to each interface, as it appears (`rules.d/99-systemd.rules.in:68-69`, v262.2) |
+| `net.ipv4.conf.*`: `accept_redirects`, `secure_redirects`, `send_redirects`, `accept_source_route`, `route_localnet` 0; `log_martians` 1 | every interface | CIS, which asks for `all` and `default` | An interface that exists before systemd-sysctl runs keeps the kernel's values whatever `default` says, and the kernel sends redirects when either `all` or the interface says so. systemd applies a pattern to each interface, as it appears (`rules.d/99-systemd.rules.in:68-69`, v262.2) |
 | `net.ipv4.icmp_echo_ignore_broadcasts`, `net.ipv4.icmp_ignore_bogus_error_responses`, `net.ipv4.tcp_syncookies` | 1 | CIS | Kernel defaults |
 | `rp_filter` | per interface (below) | | |
 

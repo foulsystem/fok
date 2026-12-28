@@ -380,20 +380,20 @@ How each area maps to NixOS:
 | Package manager and its keys | Nodes and the installer have no Nix (D12, D26); the installer trusts only the hash in the release's signed unified kernel image | Adapted: the check is our build, not the node |
 | File integrity (AIDE) | dm-verity on `/nix/store` and the base of `/etc` ([above](#store-integrity)): every read checked against a hash in the signed unified kernel image | Adapted: stronger than AIDE's periodic scan. `/etc`'s upper layer and `/var` not covered (R10) |
 | Boot loader | No boot loader: the firmware or the provider's iPXE starts the unified kernel image (D7) | Adapted: CIS asks for a GRUB password; there is no menu or editor to protect |
-| Core dumps, ASLR, ptrace, other sysctls | `systemd.coredump` `Storage=none`, `boot.kernel.sysctl` ([HARDENING](HARDENING.md#sysctls)) | |
+| Core dumps, ASLR, ptrace, other sysctls | `systemd.coredump` `Storage=none` and `ProcessSizeMax=0`, a hard limit of 0 in login sessions, `boot.kernel.sysctl` ([HARDENING](HARDENING.md#sysctls)) | A crash is logged, and its memory is not kept |
 | `/proc` of other users | `hidepid=invisible` ([HARDENING](HARDENING.md#proc)) | Not in CIS; KSPP and STIG |
 | Mandatory access control | AppArmor (above) | |
-| Banners | `/etc/issue`, `/etc/issue.net`, `/etc/motd` | |
-| Services | minimal profile: no X, no avahi, no cups, no cron | Timers are systemd's |
+| Banners | `/etc/issue` at the console, `/etc/issue.net` over SSH | No `/etc/motd`: the warning is shown before the login |
+| Services | None of the servers and clients the controls name is in the image (the check `programs`, `tests/programs.nix`); systemd-resolved answers neither LLMNR nor multicast DNS | Timers are systemd's. One exception: busybox, which holds small versions of telnet, ftp and others. nixpkgs' cloud-init needs it for its DHCP client, and it is on no PATH |
 | Time | chrony with NTS, four authenticated servers ([ARCHITECTURE](ARCHITECTURE.md#time)) | CIS accepts chrony or timesyncd; NTS goes further: a forged server cannot move the clock |
-| Firewall | No NixOS firewall; Cilium's host firewall, its policies set by the cluster (D29, [ARCHITECTURE](ARCHITECTURE.md#network)) | Adapted: CIS asks for a host firewall with default deny. Cilium's is the host firewall, but its rules and any default deny are outside this project (R20) |
+| Firewall | No NixOS firewall; Cilium's host firewall, its policies set by the cluster (D29, [ARCHITECTURE](ARCHITECTURE.md#network)) | Waived: CIS asks for a host firewall with default deny. Cilium's is the host firewall, but its rules and any default deny are outside this project (R20) |
 | IP forwarding, redirects | Forwarding on; redirects and source routing off | Forwarding waived: Kubernetes routes pod traffic |
 | Reverse path filtering | Loose (2) on uplinks, 0 on `all` and Cilium's interfaces ([HARDENING](HARDENING.md#reverse-path-filtering)) | Waived: Cilium sets `all` to 0, and strict filtering breaks asymmetric routes |
 | IPv6 | `ipv6.disable=1` (D15) | |
 | sshd | `services.openssh.settings` in `modules/cis.nix`: no root login, no passwords, CIS ciphers, MACs and key exchanges, `MaxAuthTries 3`, `ClientAliveInterval 300` with `ClientAliveCountMax 1`, `LoginGraceTime 60`, `MaxStartups 10:30:60`, `MaxSessions 10`, `LogLevel VERBOSE`; no TCP, agent, socket or X11 forwarding; no GSSAPI, `PermitUserEnvironment no`, `UseDNS no` | `UsePAM` stays `yes`: with a locked password (`!`) and `UsePAM no`, sshd refuses key logins too (seen on our Fedora CoreOS image) |
 | sudo | `security.sudo`: `use_pty`, `timestamp_timeout=0`; rules from Cluster API's `users[].sudo` ([Access](#access)); `su` for root alone | Passwordless: users have no password. sudo logs to the journal, not to a file of its own |
 | PAM and passwords | `pam_faillock` in `login` and `sudo`; ten sessions per user; root locked, NixOS's default without a password | Our own rules: NixOS's `logFailures` checks the count and never adds to it. Password quality, history and expiry waived: no password logs in, and `pam_unix` applies expiry to locked passwords too, which would refuse SSH keys |
-| Users and files | `/etc/passwd`, `/etc/shadow` and the like written by `userborn` (D35); permissions checked in tests | Users stay mutable for cloud-init ([ARCHITECTURE](ARCHITECTURE.md#systems)) |
+| Users and files | `/etc/passwd`, `/etc/shadow` and the like written by `userborn` (D35); `sudo`, `sudoedit` and `unix_chkpwd` are the only set-user-ID programs; permissions checked in tests | Users stay mutable for cloud-init ([ARCHITECTURE](ARCHITECTURE.md#systems)) |
 | Shell timeout, umask | `readonly TMOUT=900` in interactive bash; umask `027` in `environment.extraInit` | |
 | Logging | journald persistent, compressed, size limited ([ARCHITECTURE](ARCHITECTURE.md#observability)); shipped off the node by the cluster's Vector DaemonSet ([ARCHITECTURE](ARCHITECTURE.md#observability)) | Adapted: CIS's remote logging is met by the cluster, not by a node service (R19) |
 | Audit | auditd, rules, rotation ([below](#audit)) | |
