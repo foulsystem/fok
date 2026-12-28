@@ -111,10 +111,10 @@ hardening, banners and GDM: 90 controls.
 | 1.2.1.14 | open | | |
 | 1.2.1.15 | open | | |
 | 1.2.2.1 | open | | |
-| 1.3.1.1 | open | | |
-| 1.3.1.2 | open | | |
-| 1.3.1.3 | open | | |
-| 1.3.1.4 | open | | |
+| 1.3.1.1 | adapted | The parser is in the system, which loads its profiles at boot. The tools that edit profiles are not: profiles change with a release | tests/node.nix |
+| 1.3.1.2 | implemented | `apparmor` is in `lsm=`, and in the list the kernel reports | tests/kernel.nix |
+| 1.3.1.3 | adapted | Every profile enforces but `runc`, which allows everything: containerd starts containers with it, and privileged ones stay under it | tests/cluster.nix |
+| 1.3.1.4 | implemented | `kernel.apparmor_restrict_unprivileged_unconfined` is 1 | tests/cluster.nix |
 | 1.4.1 | open | | |
 | 1.4.2 | open | | |
 | 1.5.1 | implemented | `fs.protected_hardlinks` is 1 | tests/cluster.nix |
@@ -546,7 +546,7 @@ Access to system files, users and groups: 24 controls.
 | V-268170 | open | | |
 | V-268171 | open | | |
 | V-268172 | open | | |
-| V-268173 | open | | |
+| V-268173 | implemented | AppArmor is enabled, and sshd runs under its profile | tests/node.nix |
 | V-268174 | open | | |
 | V-268175 | open | | |
 | V-268176 | open | | |

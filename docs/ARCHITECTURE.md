@@ -54,11 +54,14 @@ tree and the signed ESP content (D26). Shared modules, in `modules/`:
   distribution underneath.
 - `hardening.nix`: the sysctls, the `io_uring` group, IPE in `lsm=`
   ([HARDENING](HARDENING.md#sysctls)).
+- `apparmor.nix`: AppArmor, the profiles of sshd and cloud-init
+  ([SECURITY](SECURITY.md#apparmor)).
 - `kernel.nix`: our kernel, its options, cmdline and module certificates
   ([HARDENING](HARDENING.md#kernel-options)).
 - `kubernetes.nix`: containerd, runc, `kubelet`, `kubeadm`,
-  `kubectl`, `cri-tools`, the kubelet unit, sysctls, modules, images
-  imported for the version.
+  `kubectl`, `cri-tools`, the kubelet unit, the AppArmor profiles of
+  containerd and the kubelet, sysctls, modules, images imported for the
+  version.
 - `disk-image.nix`: the virtual machines' image layout, first-boot
   partitioning, config drive and metadata service datasources, serial
   console.
