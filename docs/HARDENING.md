@@ -126,7 +126,7 @@ Every node:
 |---|---|---|---|
 | `net.core.bpf_jit_enable` | 1 | Cilium requires the JIT | Fixed by `BPF_JIT_ALWAYS_ON=y`; Cilium writes 1 itself |
 | `kernel.unprivileged_bpf_disabled` | 1 | KSPP | Kernel default is 2; 1 cannot be undone until reboot. No pod needs unprivileged BPF |
-| `net.core.bpf_jit_harden` | 2 until Q7 is answered | KSPP: 2 | 2 also blinds Cilium's programs (CPU, program size, no JIT symbols in traces). 1 protects nothing here, since only privileged code loads programs. 0 would be a waiver |
+| `net.core.bpf_jit_harden` | 2 | KSPP | 2 also blinds Cilium's programs: more time in them, twice the size ([RESEARCH](RESEARCH.md#cost-of-bpf_jit_harden)), and no JIT symbols in traces. 1 protects nothing here, since only privileged code loads programs. 0 would be a waiver |
 | `kernel.kptr_restrict` | 2 | KSPP (STIG and nixpkgs: 1) | Root's tools (bpftool, perf, Tetragon) lose kernel symbols |
 | `kernel.dmesg_restrict` | 1 | CIS, KSPP | |
 | `kernel.yama.ptrace_scope` | 2 | KSPP asks 3 | 3 forbids root too, permanently: no debugger in debug containers, no CRIU |

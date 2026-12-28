@@ -373,6 +373,42 @@ without the option beat every run with it, and the fourth was the slowest
 of all. Kept. Not measured: bare metal, network cards at full speed, and
 the 7.3 series we build since 2026-12-26.
 
+## Cost of bpf_jit_harden
+
+Measured 2026-12-28 with netperf 20210121 and Cilium 1.20.6 on Linux
+7.3.10, between pods of the two-node cluster test, on a GitHub amd64
+runner (AMD EPYC 7763). Five rounds with `net.core.bpf_jit_harden=2` and
+five with 0, mixed within one boot; Cilium's agents were restarted at each
+change, since the kernel reads the value when a program is loaded. The
+code is commit `61b66ef` of pull request 30, not merged. Medians:
+
+| Load | 0 | 2 | Change |
+|---|---|---|---|
+| Time in Cilium's programs per request, same node | 5.0 µs | 6.1 µs | +21% |
+| Time in Cilium's programs per request, two nodes, client's side | 10.2 µs | 11.7 µs | +15% |
+| Requests per second, same node | 15817 | 15523 | -1.9% |
+| Requests per second, two nodes | 1749 | 1737 | -0.7% |
+| New connections per second, same node | 4628 | 4525 | -2.2% |
+| New connections per second, two nodes | 698 | 727 | +4.3% |
+| Throughput, same node, Mbit/s | 7717 | 7214 | -6.5% |
+| Throughput, two nodes, Mbit/s | 292 | 295 | +1.1% |
+| Size of the compiled programs | 321 kB | 660 kB | +105% |
+
+The time in the programs, their size, and new connections on one node
+change by more than the spread between rounds; the other lines do not.
+With 2, the kernel hides the constants of each program, and turns Cilium's
+direct tail calls into indirect ones (`kernel/bpf/fixups.c:2052`); the two
+costs were not told apart.
+
+The nodes' clock was set to `kvm-clock` for this. NixOS's tests boot with
+`clocksource=acpi_pm`, whose reads leave the virtual machine: a first run
+with it, on another processor, spent 2 to 9 times longer in the same
+programs, and its differences were lost in the spread.
+
+Kept at 2. Not measured: bare metal, and network cards at full speed,
+where the programs take a larger share of the time than between these two
+nodes.
+
 ## Ubuntu's CIS checks on a node
 
 Q10, tried once on 2026-12-26: OpenSCAP 1.4.2 with ComplianceAsCode's
