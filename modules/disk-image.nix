@@ -67,7 +67,7 @@ in
     verityStore = {
       enable = true;
       # Firmware boots it from any disk, without a boot entry.
-      ukiPath = "/EFI/BOOT/BOOT${lib.toUpper config.nixpkgs.hostPlatform.efiArch}.EFI";
+      ukiPath = "/EFI/BOOT/BOOT${lib.toUpper pkgs.stdenv.hostPlatform.efiArch}.EFI";
     };
 
     partitions = {
