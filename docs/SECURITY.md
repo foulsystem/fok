@@ -398,7 +398,7 @@ How each area maps to NixOS:
 | Logging | journald persistent, compressed, size limited ([ARCHITECTURE](ARCHITECTURE.md#observability)); shipped off the node by the cluster's Vector DaemonSet ([ARCHITECTURE](ARCHITECTURE.md#observability)) | Adapted: CIS's remote logging is met by the cluster, not by a node service (R19) |
 | Audit | auditd, rules, rotation ([below](#audit)) | |
 | Kernel module loading after boot | Signature enforcement (D17), IPE policy (D40) | `kernel.modules_disabled` stays 0: Cilium and containerd load modules after boot ([HARDENING](HARDENING.md#sysctls)) |
-| Container isolation | kubelet `seccompDefault: true`, AppArmor's container profile, `protectKernelDefaults: true` | CIS Kubernetes; seccomp is what keeps user namespaces from unprivileged pods |
+| Container isolation | kubelet `seccompDefault: true`, AppArmor's container profile, `protectKernelDefaults: true`, at most 4096 processes in a pod | CIS Kubernetes; seccomp is what keeps user namespaces from unprivileged pods |
 
 ### Audit
 
@@ -455,9 +455,11 @@ full.
   `cfg/config.yaml:298-300`). The test names it, so that a new release
   changes the benchmark in a pull request and not unseen. It runs `node` on both nodes, `master` and `etcd` on the control plane;
   `controlplane` and `policies` judge what a cluster holds, not its nodes.
-  Its node checks look for the kubelet configuration at kubeadm's paths,
-  which we keep ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)). Its checks
-  call `/bin/ps` and its like (`cmd/util.go:87`), which a node does not
+  Its node checks read the kubelet's configuration in kubeadm's file only,
+  without the system's drop-in
+  ([ARCHITECTURE](ARCHITECTURE.md#kubernetes)): the test puts there what
+  the kubelet answers that it runs with (`/configz`). Until D31, 4.2.9
+  passes on a certificate the kubelet signs itself. Its checks call `/bin/ps` and its like (`cmd/util.go:87`), which a node does not
   have: the test gives it a `/bin` of its own, in a mount namespace.
   `tests/checkers/kube-bench.toml` lists what fails, as
   [HARDENING](HARDENING.md#checks) does for the kernel, with one part
