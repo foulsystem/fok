@@ -27,6 +27,10 @@
           cluster = pkgs.testers.runNixOSTest ./tests/cluster.nix;
           controls = pkgs.callPackage ./tests/controls.nix { };
           disk-image = pkgs.testers.runNixOSTest ./tests/disk-image.nix;
+          disk-key = pkgs.testers.runNixOSTest {
+            imports = [ ./tests/disk-key.nix ];
+            _module.args = { inherit disko; };
+          };
           kernel = pkgs.testers.runNixOSTest ./tests/kernel.nix;
           metal = pkgs.testers.runNixOSTest {
             imports = [ ./tests/metal.nix ];

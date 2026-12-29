@@ -96,7 +96,7 @@ in
 }
 // lib.mapAttrs' (name: lib.nameValuePair "closure-metal-${name}") (checks {
   system = metal;
-  inInitrd = [ ];
+  inInitrd = [ "fok-disk-measured" ];
   exceptions.system-sendmail = "mdadm names this script, which looks for a sendmail and finds none";
 })
 // lib.mapAttrs' (name: package: lib.nameValuePair "closure-refuses-${name}" (refuses package)) {
