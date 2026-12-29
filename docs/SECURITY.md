@@ -199,10 +199,10 @@ nothing in virtual machines (R17):
   `nixos/tests/appliance-repart-image-verity-store.nix`.
 - **Bare metal**: the image and its hash tree are two LVM volumes inside
   LUKS ([ARCHITECTURE](ARCHITECTURE.md#disk-layout)). systemd's generator
-  takes their paths: `systemd.verity_usr_data=/dev/<vg>/store
-  systemd.verity_usr_hash=/dev/<vg>/store-verity` (systemd v262.2
-  `src/veritysetup/veritysetup-generator.c:186-221`); without them it
-  looks for GPT partitions. On LVM inside LUKS: to verify, M3 (R21).
+  takes their paths: `systemd.verity_usr_data=/dev/fok/store
+  systemd.verity_usr_hash=/dev/fok/store-verity` (systemd v262.2
+  `src/veritysetup/veritysetup-generator.c:186-221`; tested by
+  `tests/metal.nix`); without them it looks for GPT partitions.
   Encryption alone does not detect a changed block (LUKS2 without
   dm-integrity is not authenticated); dm-verity does.
 - **A changed block panics the machine** (D36):
