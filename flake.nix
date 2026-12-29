@@ -20,7 +20,7 @@
       checks = forAllSystems (
         pkgs:
         import ./tests/nixpkgs.nix { inherit pkgs; }
-        // import ./tests/closure.nix { inherit pkgs; }
+        // import ./tests/closure.nix { inherit disko pkgs; }
         // {
           bootstrap-data = pkgs.callPackage ./tests/bootstrap-data { };
           attached-disk = pkgs.testers.runNixOSTest ./tests/attached-disk.nix;

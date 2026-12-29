@@ -1,6 +1,10 @@
 # Every service our modules define or change names the capabilities it can hold,
 # or is listed here with the reason it can hold them all (D42).
-{ pkgs, system }:
+{
+  pkgs,
+  system,
+  inInitrd,
+}:
 
 let
   inherit (pkgs) lib;
@@ -22,13 +26,13 @@ let
 
   # `~` names what a service drops: it keeps all the others, new ones included.
   # NixOS writes nothing for an empty list, and systemd's default is every
-  # capability.
+  # capability. A service we turn off holds none.
   isUnbounded =
     service:
     let
       set = lib.toList (service.serviceConfig.CapabilityBoundingSet or [ ]);
     in
-    set == [ ] || lib.any (value: lib.hasPrefix "~" (lib.trim value)) set;
+    service.enable or true && (set == [ ] || lib.any (value: lib.hasPrefix "~" (lib.trim value)) set);
 
   ours = "${toString ../modules}/";
   servicesOf =
@@ -51,7 +55,7 @@ let
     map (name: "${name} can hold every capability, and is not listed") (lib.subtractLists listed found)
     ++ map (name: "${name} is listed, and is bounded or not ours") (lib.subtractLists found listed);
 
-  # Services that break the rule in each way, and two that follow it.
+  # Services that break the rule in each way, and some that follow it.
   broken = {
     dropping.serviceConfig.CapabilityBoundingSet = "~CAP_SYS_MODULE";
     droppingOne.serviceConfig.CapabilityBoundingSet = [
@@ -62,6 +66,10 @@ let
     unset.serviceConfig = { };
   };
   bounded = {
+    disabled = {
+      enable = false;
+      serviceConfig = { };
+    };
     none.serviceConfig.CapabilityBoundingSet = "";
     one.serviceConfig.CapabilityBoundingSet = [ "CAP_CHOWN" ];
   };
@@ -76,7 +84,7 @@ assert lib.length (failures (reasons bounded) bounded) == lib.length (lib.attrNa
 # The services are found by the file that defines them: none would mean that
 # this no longer works.
 assert found ? kubelet;
-assert foundInInitrd ? fok-one-boot-disk;
+assert lib.all (name: foundInInitrd ? ${name}) inInitrd;
 pkgs.runCommand "service-capabilities"
   {
     failures = lib.concatLines (failures unbounded found ++ failures { } foundInInitrd);
