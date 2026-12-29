@@ -108,10 +108,15 @@ stable releases, which reach us with the weekly `flake.lock` update.
   store images and their root hashes, the signed EFI files and their
   digests, the software bill of materials. The manifest's cosign
   signature names the workflow and commit that built it (proposed).
-- **Reproducibility check**: the store image is built twice on different
-  runners and must be identical, byte for byte (EROFS built by
-  `systemd-repart` with fixed timestamps and `Minimize`; to verify, M3).
-  It is part of the weekly release.
+- **Reproducibility check**: every week, `reproducible.yml` builds the
+  unsigned disk image (`nix build .#image`), store and unified kernel image
+  included, on two amd64 runners, and fails unless both are identical, byte
+  for byte. The runners share nothing but what `cache.nixos.org` signed, so
+  each compiles the kernel. `scripts/reproducible.nu` compares every path
+  they built, and shows with `diffoscope` where a difference comes from. In
+  the first run, on 2026-12-28, none of 152 paths differed. What the cache
+  signed is not rebuilt: that is the weekly sample of
+  [D19](#binary-caches-and-trust).
 
 ## Two architectures
 

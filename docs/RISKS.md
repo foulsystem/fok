@@ -79,7 +79,6 @@ the milestone whose done-when includes it ([ROADMAP](ROADMAP.md)).
 | pstore keeping a panic's log in EFI variables on OVHcloud firmware, also after many panics in a row | [HARDENING](HARDENING.md#kernel-options) | M6 |
 | RAID, LUKS and LVM assembled in the initrd by systemd (`boot.swraid`, `boot.initrd.luks`, `boot.initrd.services.lvm.enable`) | [ARCHITECTURE](ARCHITECTURE.md#disk-layout) | M3 |
 | systemd's veritysetup generator opening LVM volumes inside LUKS from `systemd.verity_usr_data=` and `systemd.verity_usr_hash=`, and the store bind mounted from `/usr/nix/store` (R21) | [SECURITY](SECURITY.md#store-integrity) | M3 |
-| An EROFS store image identical across two builds | [BUILD](BUILD.md#signing) | M3 |
 | Cilium's WireGuard strict mode and node encryption; its host firewall with WireGuard and the kube-proxy replacement | [ARCHITECTURE](ARCHITECTURE.md#network) | M4 |
 | OVHcloud's time servers offer no NTS; chrony reaching NTS servers from OVHcloud (TCP 4460), and starting with a wrong hardware clock | [ARCHITECTURE](ARCHITECTURE.md#time) | M4 |
 | Vector's and the node exporter's pods reading the journal, the audit log and `/proc` under AppArmor and `hidepid`; the clusters running the node exporter | [ARCHITECTURE](ARCHITECTURE.md#observability) | M4 |
