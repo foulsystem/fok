@@ -107,7 +107,8 @@ Boot unless a line says so:
   stays closed (D8) under the installer, another release, a changed
   unified kernel image, a cmdline from a boot entry, and an initrd or a
   cmdline added by an iPXE script;
-- a replaced LUKS header halts the boot (R16);
+- a replaced LUKS header stops the boot, and a system started from another
+  volume does not get the key of ours (R16);
 - with Secure Boot: keys enroll from prepared `.auth` files in Setup
   Mode, an unsigned or changed image does not boot, a passed cmdline has
   no effect, and the disk opens under the node key and stays closed under
@@ -169,7 +170,8 @@ hand through the API:
   stays closed in rescue mode;
 - it installs over a public interface, and over bonded private interfaces
   with a VLAN and jumbo frames, through our boot service;
-- a replaced LUKS header halts the boot (R16);
+- a replaced LUKS header stops the boot, and a system started from another
+  volume does not get the key of ours (R16);
 - a reinstall over an installed server works, and its time is recorded
   (R11);
 - a panic's log survives the reboot (D36).
