@@ -394,7 +394,7 @@ How each area maps to NixOS:
 | `/proc` of other users | `hidepid=invisible` ([HARDENING](HARDENING.md#proc)) | Not in CIS; KSPP and STIG |
 | Mandatory access control | AppArmor (above) | |
 | Banners | `/etc/issue` at the console, `/etc/issue.net` over SSH | No `/etc/motd`: the warning is shown before the login |
-| Services | None of the servers and clients the controls name is in the image (the check `programs`, `tests/programs.nix`); systemd-resolved answers neither LLMNR nor multicast DNS | Timers are systemd's. One exception: busybox, which holds small versions of telnet, ftp and others. nixpkgs' cloud-init needs it for its DHCP client, and it is on no PATH |
+| Services | None of the servers and clients the controls name is in the image (the check `programs`, `tests/programs.nix`); systemd-resolved answers neither LLMNR nor multicast DNS | Timers are systemd's. Two exceptions, on no PATH: busybox, which holds small versions of telnet, ftp and others, and which nixpkgs' cloud-init needs for its DHCP client; and on bare metal the script `system-sendmail`, which `mdadm` names: it looks for a mail server and finds none |
 | Time | chrony with NTS, four authenticated servers ([ARCHITECTURE](ARCHITECTURE.md#time)) | CIS accepts chrony or timesyncd; NTS goes further: a forged server cannot move the clock |
 | Firewall | No NixOS firewall; Cilium's host firewall, its policies set by the cluster (D29, [ARCHITECTURE](ARCHITECTURE.md#network)) | Waived: CIS asks for a host firewall with default deny. Cilium's is the host firewall, but its rules and any default deny are outside this project (R20) |
 | IP forwarding, redirects | Forwarding on; redirects and source routing off | Forwarding waived: Kubernetes routes pod traffic |

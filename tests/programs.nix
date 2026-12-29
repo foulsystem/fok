@@ -1,6 +1,10 @@
 # No package of the node holds a server, a client or a tool that the CIS and STIG
 # controls want absent (docs/CIS.md), whether or not it is on a PATH.
-{ pkgs, system }:
+{
+  pkgs,
+  system,
+  exceptions, # packages that may hold one, with the reason
+}:
 
 let
   inherit (pkgs) lib;
@@ -89,18 +93,22 @@ pkgs.runCommand "programs"
   {
     closure = pkgs.closureInfo { rootPaths = [ system ]; };
     absent = lib.concatLines absent;
+    exceptions = lib.attrNames exceptions;
     passAsFile = [ "absent" ];
   }
   ''
-    # cloud-init's DHCP client is one of busybox's programs, and nixpkgs names
-    # the whole package in cloud-init's own.
-    busybox='-busybox-[0-9.]*$'
-    grep -q -- "$busybox" $closure/store-paths || {
-      echo "busybox is gone: remove its exception"
-      exit 1
-    }
+    cp $closure/store-paths paths
+    for package in $exceptions; do
+      name="-$package-[0-9.]*\$"
+      grep -q -- "$name" paths || {
+        echo "$package is gone: remove its exception"
+        exit 1
+      }
+      grep -v -- "$name" paths > others
+      mv others paths
+    done
 
-    for path in $(grep -v -- "$busybox" $closure/store-paths); do
+    for path in $(cat paths); do
       for directory in bin sbin libexec; do
         if [ -d $path/$directory ]; then ls $path/$directory; fi
       done

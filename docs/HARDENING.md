@@ -285,8 +285,9 @@ reason it can hold them all. The check `service-capabilities`
 (`tests/services.nix`) holds that list. It finds the services by the file
 that defines them, and fails on one that is neither bounded nor listed, on
 one that only names what it drops (`~`), and on a listed one that no
-longer needs to be. Test services that break the rule prove the check
-works. As chalkos does (`chalkos-dev/chalkos` `5d607e1b`
+longer needs to be. It runs on the system of both platforms: the bare
+metal one is `closure-metal-service-capabilities`. Test services that break
+the rule prove the check works. As chalkos does (`chalkos-dev/chalkos` `5d607e1b`
 `nix/checks/hardening.nix:374-414`).
 
 - Listed: containerd, the kubelet, sshd and cloud-init's four services.
@@ -308,8 +309,9 @@ people: nothing compares it. It leaves out `Type=oneshot` services, such as
 nixpkgs) runs twice:
 
 - at build, on the kernel's configuration and the system's command line,
-  for both architectures (the check `kernel-hardening`). It judges the
-  command line only next to a configuration
+  for both architectures and both platforms (the checks `kernel-hardening`
+  and `closure-metal-kernel-hardening`). It judges the command line only
+  next to a configuration
   (`kernel_hardening_checker/__init__.py:500`, v0.6.17.1);
 - in the cluster test, on the sysctls of the worker once Cilium has run
   (Cilium writes some). CI boots no arm64 machine
