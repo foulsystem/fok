@@ -10,7 +10,7 @@
   };
 
   outputs =
-    { nixpkgs, ... }:
+    { disko, nixpkgs, ... }:
     let
       inherit (nixpkgs) lib;
       forAllSystems =
@@ -28,6 +28,10 @@
           controls = pkgs.callPackage ./tests/controls.nix { };
           disk-image = pkgs.testers.runNixOSTest ./tests/disk-image.nix;
           kernel = pkgs.testers.runNixOSTest ./tests/kernel.nix;
+          metal = pkgs.testers.runNixOSTest {
+            imports = [ ./tests/metal.nix ];
+            _module.args = { inherit disko; };
+          };
           nix = pkgs.callPackage ./tests/nix.nix { };
           node = pkgs.testers.runNixOSTest ./tests/node.nix;
           scripts = pkgs.callPackage ./tests/scripts.nix { };
