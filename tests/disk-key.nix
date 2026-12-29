@@ -95,6 +95,13 @@ in
           )
           assert REFUSED in output, output
 
+      with subtest("a credential encrypted with an empty key is refused"):
+          output = node.fail(
+              "echo secret | systemd-creds encrypt --with-key=null --name=added - -"
+              " | systemd-creds decrypt --name=added - - 2>&1"
+          )
+          assert "systemd.credentials_boot_policy=strict refuses it" in output, output
+
       with subtest("the disk opens from the other disk's files"):
           node.succeed("mkdir -p /run/esp && mount /dev/vda1 /run/esp")
           node.succeed("rm /run/esp${image.repart.verityStore.ukiPath} && umount /run/esp")

@@ -38,6 +38,9 @@ in
   boot.kernelParams = [
     # A corrupted store is not something to run on (D36).
     "systemd.verity_usr_options=panic-on-corruption"
+    # systemd takes settings and secrets from files next to the image: not from
+    # one encrypted with an empty key, which anyone can write.
+    "systemd.credentials_boot_policy=strict"
     # What a cloud, or a server's BMC, shows of a machine that does not boot.
     "console=tty0"
     "console=${if pkgs.stdenv.hostPlatform.isAarch64 then "ttyAMA0" else "ttyS0"},115200"

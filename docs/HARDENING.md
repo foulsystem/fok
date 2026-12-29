@@ -100,7 +100,8 @@ or iPXE passes another one: [ARCHITECTURE](ARCHITECTURE.md#boot).
 | `usrhash=<root hash>`, `systemd.verity_usr_data=`, `systemd.verity_usr_hash=`, `systemd.verity_usr_options=panic-on-corruption` | D26, D36 | nixpkgs adds the hash when it builds the unified kernel image from the store image ([SECURITY](SECURITY.md#store-integrity)); the device paths on bare metal only |
 | `proc_mem.force_override=ptrace` | KSPP asks `never` | `ptrace` keeps debuggers working in debug containers |
 | `boot.panic_on_fail` | D36 | A failure in the initrd panics, so `panic=10` reboots the machine |
-| `systemd.tpm2_measured_os=1` | [SECURITY](SECURITY.md#disk-encryption) | Bare metal, M3 |
+| `systemd.tpm2_measured_os=1` | [SECURITY](SECURITY.md#disk-encryption) | Bare metal only |
+| `systemd.credentials_boot_policy=strict` | [SECURITY](SECURITY.md#disk-encryption) | A credential encrypted with an empty key is refused |
 | `panic=10` | D36 | Applies in the initrd too, before sysctls do. Same value as kubelet's `kernel.panic` |
 | `efi=disable_early_pci_dma iommu=force iommu.strict=1 iommu.passthrough=0 intel_iommu=on amd_iommu=force_isolation` | DMA from a device only where the IOMMU allows it, from the first instruction | Bare metal only (OVHcloud's virtual machines have no virtual IOMMU). Strict mode slows fast network cards: measured on a 25 Gb/s card before adopting (to verify, M6) |
 | `mitigations=auto` (default), SMT on | | `nosmt` halves the threads; revisit for untrusted multi-tenant workloads |
