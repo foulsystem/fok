@@ -14,8 +14,8 @@ controls (Secure Boot, disk encryption, AppArmor, CIS, audit):
 Values known to break a node are listed with the reason they are not
 used (risk R15). When adding a value, name its source in the table.
 
-Built so far: the kernel options, the command line but for the rows of M3
-and M6, the sysctls, `rp_filter`, the options of `/proc`, the
+Built so far: the kernel options, the command line but for the rows of
+M6, the sysctls, `rp_filter`, the options of `/proc`, the
 [mounts](#executable-mounts), the [services](#services) and the
 [checks](#checks).
 

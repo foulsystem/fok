@@ -518,7 +518,7 @@ Access to system files, users and groups: 24 controls.
 | V-268141 | implemented | TCP syncookies | tests/cluster.nix |
 | V-268142 | implemented | Stricter: `ClientAliveInterval 300` | tests/node.nix |
 | V-268143 | implemented | `ClientAliveCountMax 1` | tests/node.nix |
-| V-268144 | waived | No disk is encrypted before M3, which encrypts those of bare metal | |
+| V-268144 | waived | Bare metal disks are encrypted (`tests/disk-key.nix`), those of virtual machines are not: no TPM to hold a key (R17) | |
 | V-268145 | waived | No password logs in, and no user sets one | |
 | V-268146 | implemented | The kernel has no driver for it | tests/kernel.nix |
 | V-268147 | implemented | The kernel has no driver for it | tests/kernel.nix |

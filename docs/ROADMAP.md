@@ -86,13 +86,13 @@ Done when:
 
 M1 already builds the store image, its hash tree and the unified kernel
 image with `usrhash=`, unsigned, and boots them on the virtual machine
-layout (`tests/disk-image.nix`). What remains: that image signed with
+layout (`tests/disk-image.nix`). M3 adds: that image signed with
 `systemd-sbsign` by the publishing job's code with test keys (D26, D7);
 the bare metal layout (RAID, LUKS, LVM) built by disko in a virtual
 machine.
 
 Done when, in boot tests under OVMF with a software TPM, without Secure
-Boot unless a line says so:
+Boot (M6):
 
 - the node boots on the virtual machine layout and on the bare metal
   layout (R21);
@@ -106,13 +106,12 @@ Boot unless a line says so:
 - the disk opens on every reboot of the node, from either disk's ESP, and
   stays closed (D8) under the installer, another release, a changed
   unified kernel image, a cmdline from a boot entry, and an initrd or a
-  cmdline added by an iPXE script;
+  cmdline added by an iPXE script. One test covers both cmdlines: iPXE and
+  a boot entry pass it in the same field, `LoadOptions` (iPXE `8a310fe6`
+  `src/image/efi_image.c:390`, edk2 `8cb39627bf`
+  `MdeModulePkg/Library/UefiBootManagerLib/BmBoot.c:2146-2147`);
 - a replaced LUKS header stops the boot, and a system started from another
   volume does not get the key of ours (R16);
-- with Secure Boot: keys enroll from prepared `.auth` files in Setup
-  Mode, an unsigned or changed image does not boot, a passed cmdline has
-  no effect, and the disk opens under the node key and stays closed under
-  the installer key and with an initrd added by iPXE;
 - the store image is identical across two builds on different runners.
 
 ## M4: OpenStack
@@ -175,6 +174,13 @@ hand through the API:
 - a reinstall over an installed server works, and its time is recorded
   (R11);
 - a panic's log survives the reboot (D36).
+
+Secure Boot is built only if M0 finds a server whose firmware takes our
+keys: until then no machine would use it (R4). Done when, first in a
+virtual machine under OVMF, then on that server: keys enroll from prepared
+`.auth` files in Setup Mode, an unsigned or changed image does not boot, a
+passed cmdline has no effect, and the disk opens under the node key and
+stays closed under the installer key and with an initrd added by iPXE.
 
 ## M7: bare metal with Cluster API
 
