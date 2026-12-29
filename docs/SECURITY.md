@@ -82,16 +82,17 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   only key slot is the TPM's: no recovery passphrase. A machine that
   cannot open its disk is reinstalled (D12).
 - **Policy** (D8), sealed on the first boot from disk to the values of
-  that boot, except PCR 15, a literal zero (literal PCR values in
-  nixpkgs' systemd 262.2: to verify, M3):
+  that boot, except PCR 15, a literal zero (`modules/metal.nix`; tested by
+  `tests/disk-key.nix`):
 
   | Machine | PCRs | `systemd-cryptenroll --tpm2-pcrs=` |
   |---|---|---|
-  | Without Secure Boot | 4, 9, 15 | `4+9+15:sha256=<64 zeros>` |
-  | With Secure Boot and our keys | 7, 9, 15 | `7+9+15:sha256=<64 zeros>` |
+  | Without Secure Boot | 4, 9, 15 | `4:sha256+9:sha256+15:sha256=<64 zeros>` |
+  | With Secure Boot and our keys | 7, 9, 15 | `7:sha256+9:sha256+15:sha256=<64 zeros>` |
 
   They tie the disk to one release, which costs nothing: a machine never
-  gets another one (D12).
+  gets another one (D12). Until the disk is sealed, cloud-init does not
+  start: the node gets no secret and joins no cluster.
 - **PCR 4**: every program the firmware starts, iPXE and our unified
   kernel image included (edk2 `ad79787a`
   `SecurityPkg/Library/DxeTpm2MeasureBootLib/DxeTpm2MeasureBootLib.c:474-478`;
@@ -101,7 +102,12 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   provider's iPXE: installed disks then stay closed at the next boot, and
   the machines are reinstalled (R28). Whether it is stable on OVHcloud:
   to verify, M0. If it is not: a TPM key bound to no PCR, which protects
-  only a disk that leaves its machine.
+  only a disk that leaves its machine. The firmware also measures each
+  start after one that failed (edk2 `8cb39627bf`
+  `SecurityPkg/Tcg/Tcg2Dxe/Tcg2Dxe.c:2829-2851`): where it starts the disks
+  itself, a lost first disk changes PCR 4 and the other one stays closed.
+  Where iPXE always starts first, the firmware makes one start whatever the
+  disks (`tests/metal.nix`).
 - **PCR 9**: the whole initrd and the cmdline, measured by the kernel's
   EFI stub as it receives them (Linux 7.3.10
   `drivers/firmware/efi/libstub/efi-stub-helper.c:222-232,344-346,639-642`).
@@ -112,8 +118,8 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   `src/boot/stub.c:511-524`), and iPXE measures nothing. PCRs 4 and 7 do
   not change. The stub also adds a secret of its own to the initrd,
   derived from an EFI variable and a file on the ESP
-  (`src/boot/boot-secret.c`), stable across boots if every ESP holds the
-  same file (to verify, M3).
+  (`src/boot/boot-secret.c`), stable across boots and disks because every
+  ESP holds the same file (`tests/disk-key.nix`).
 - **PCR 7**, with Secure Boot: its state and the certificates that
   allowed this boot. System and option ROM firmware updates change PCRs 0
   to 3, and usually not PCR 7, so they do not lock the disk; an update
@@ -129,18 +135,23 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   PCR 7 alone nothing changed, so their root asks the TPM for the real
   key and gets it; then they restore the header. The PCRs chosen do not
   matter, only checking the volume does; a boot with their header leaves
-  PCRs 4 and 9 as they were. Our counter:
+  PCRs 4 and 9 as they were. Our counter, tested by `tests/disk-key.nix`:
+  - The initrd asks for no passphrase (`headless` in crypttab): a disk the
+    TPM does not open stops the boot.
   - systemd measures the key of each volume it opens into PCR 15
     (`tpm2-measure-pcr=yes` in crypttab, through
-    `boot.initrd.luks.devices.<name>.crypttabExtraOpts`; systemd 253 and
-    later; to verify, M3). PCR 15 is zero only until the first volume
-    opens, so an attacker's volume changes it before any of their code
-    runs.
+    `boot.initrd.luks.devices.<name>.crypttabExtraOpts`). PCR 15 is zero
+    only until the first volume opens, so an attacker's volume changes it
+    before any of their code runs. They can still boot one: whoever starts
+    another system on the machine can seal a key of their own in its TPM.
+    Their root then runs, and the TPM refuses it the key of our disk.
   - That measurement fails open: skipped when the boot does not look
-    measured, errors ignored (systemd `src/cryptsetup/cryptsetup.c:1033-1039,1156`).
-    So `systemd.tpm2_measured_os=1` on the cmdline, and an initrd unit of
-    ours, ordered before `sysroot.mount`, halts the machine if PCR 15 is
-    still zero (to verify, M3).
+    measured, errors ignored (systemd v262.2
+    `src/cryptsetup/cryptsetup.c:1020-1026,1156`). So
+    `systemd.tpm2_measured_os=1` on the cmdline, the socket that measures
+    started before the disk is opened, and an initrd unit of ours,
+    `fok-disk-measured`, that panics the machine before `sysroot.mount` if
+    PCR 15 is still zero.
   - The expected value, zero, is the same on every machine: one image
     signed in CI works everywhere
     ([RESEARCH](RESEARCH.md#disk-encryption-attack)).
@@ -158,8 +169,9 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   stays `false` (nixpkgs default: root locked in the initrd), and
   `boot.panic_on_fail` on the cmdline turns any emergency target into a
   panic, which `panic=10` turns into a reboot (D36; tested by
-  `tests/disk-image.nix`). A disk or a store that never opens gets there
-  after 90 seconds, systemd's default timeout for a device.
+  `tests/disk-image.nix`). A disk the TPM does not open gets there at once,
+  a store that never opens after 90 seconds, systemd's default timeout for
+  a device.
 - **Unsigned files the stub reads from the ESP**: systemd's stub appends
   `*.cred`, `*.raw` and `*.confext.raw` files from the image's
   `.extra.d` directory, and from `\loader\credentials\` and
@@ -168,10 +180,16 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   `src/boot/stub.c:805-877`), and into PCR 9 with the rest of the initrd,
   so adding one closes the disk. Add-ons (`*.addon.efi`, extra cmdline) are
   loaded through the firmware, so they need a `db` signature where Secure
-  Boot is on (`stub.c:526-584`). We ship none;
-  systemd accepts such credentials only when encrypted for the machine
-  (to verify, M3); whether the NixOS initrd merges such system
-  extensions: to verify, M3, and to refuse if it does.
+  Boot is on (`stub.c:526-584`). We ship none. systemd takes such
+  credentials only when encrypted, but by default, without Secure Boot, an
+  empty key is enough (`src/shared/creds-util.c:391-413`):
+  `systemd.credentials_boot_policy=strict` refuses those
+  (`tests/disk-key.nix`). Nothing merges such extensions: the NixOS initrd
+  has none of the units that do (`units/systemd-sysext-initrd.service`,
+  `units/systemd-confext-initrd.service`).
+- **Volumes on another disk**: LVM looks at the encrypted disk only
+  (`global_filter`), so an attached disk with a volume group of the same
+  name is ignored (`tests/disk-key.nix`).
 - **Decommissioning**: clear the TPM. The disk is then unreadable.
 - Later, optional: Clevis with a Tang server
   (`nixos/modules/system/boot/clevis.nix`), so that a stolen machine

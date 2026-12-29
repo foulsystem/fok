@@ -180,9 +180,10 @@ server:
 - RAID, LUKS and LVM are assembled in the initrd by systemd
   (`boot.swraid`, `boot.initrd.luks`, `boot.initrd.services.lvm.enable`;
   `tests/metal.nix`).
-- A node whose first disk is gone boots from the other one's ESP. mdadm waits
-  30 seconds for the missing disk before it starts the array without it
-  (`tests/metal.nix`).
+- A node whose first disk is gone boots from the other one's ESP, and opens
+  its disk where iPXE starts first ([SECURITY](SECURITY.md#disk-encryption),
+  PCR 4). mdadm waits 30 seconds for the missing disk before it starts the
+  array without it (`tests/metal.nix`).
 - systemd mounts nothing it finds by partition type: with one disk left in
   the array, it would search that disk, outside of LUKS
   (`src/gpt-auto-generator/gpt-auto-generator.c:1220-1228`, systemd v262.2).
@@ -289,9 +290,9 @@ unified kernel image (D26). Options considered:
    (proposed).
 10. The provider points the server back at its disks, and the installer
     reboots. On its first boot, the node replaces the TPM slot with one
-    bound to this boot's PCRs 4 and 9 and to PCR 15 being zero
-    (`systemd-cryptenroll --wipe-slot=tpm2 --unlock-tpm2-device=auto
-    --tpm2-pcrs=4+9+15:sha256=<64 zeros>`), once, with a marker file.
+    bound to this boot's PCRs 4 and 9 and to PCR 15 being zero, once,
+    with a marker file, before cloud-init (`fok-seal-disk-key` in
+    `modules/metal.nix`).
     Where the installer enrolled Secure Boot keys: PCRs 7, 9 and 15, and
     only when the `SecureBoot` EFI variable reads 1. From then on only
     this machine booting this release opens the disk (D8). Between the
