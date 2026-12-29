@@ -282,7 +282,7 @@ unified kernel image (D26). Options considered:
    on the first install: the firmware is in Setup Mode (no platform key).
    The installer enrolls our `PK`, `KEK` and `db` from authenticated
    variables prepared offline and signed by our keys, which turns Secure
-   Boot on (tool: to verify, M3); done when `SetupMode` reads 0. A
+   Boot on (tool: to verify, M6); done when `SetupMode` reads 0. A
    reinstall that finds our `PK` skips this step; any other `PK` fails
    the install. Elsewhere this step is skipped.
 9. It posts its journal to our provider with the token, on success or

@@ -162,7 +162,7 @@ Bare metal (D8, D9): LUKS2 over the RAID10, created by the installer
   per `db` certificate that verified an image. The unified kernel image, signed
   with the node key, leaves the node certificate; the kernel inside, started by systemd's stub without the firmware's loader
   when there is no shim, adds none (systemd v262.2 `src/boot/linux.c:248`). So the two differ (to
-  verify, M3). Option ROMs verified by
+  verify, M6). Option ROMs verified by
   Microsoft's certificate add their own events, which is why the TPM is
   enrolled on the machine itself.
 - **The initrd has no shell**: `boot.initrd.systemd.emergencyAccess`
