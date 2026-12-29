@@ -62,10 +62,12 @@ tree and the signed ESP content (D26). Shared modules, in `modules/`:
   `kubectl`, `cri-tools`, the kubelet unit, the AppArmor profiles of
   containerd and the kubelet, sysctls, modules, images imported for the
   version.
+- `image.nix`: the store image, its unified kernel image and the serial
+  console, on every platform; `volumes.nix`: the volumes, their sizes and
+  mount options.
 - `disk-image.nix`: the virtual machines' image layout, first-boot
-  partitioning, config drive and metadata service datasources, serial
-  console.
-- `metal.nix` (M3): disko layout, mdadm, LUKS2 unlock with the TPM, NoCloud
+  partitioning, config drive and metadata service datasources.
+- `metal.nix`: disko layout, mdadm, LUKS2 unlock with the TPM, NoCloud
   datasource.
 - `openstack.nix` (M4): what is OpenStack's own.
 - `cis.nix`: the CIS controls no other module holds
@@ -111,8 +113,10 @@ Secure Boot is on.
   boots it there (`nixos/tests/appliance-repart-image-verity-store.nix:34-35`:
   `image.repart.verityStore.ukiPath`). systemd's stub sets
   `LoaderDevicePartUUID` (`src/boot/export-vars.c:17-20`) itself. It
-  loads a random seed from the ESP (`src/boot/stub.c:698-719`) only if
-  the installer writes one per machine (to verify, M3).
+  also gives the kernel a random seed from the ESP, which it creates on
+  the first boot and replaces on each one (`src/boot/random-seed.c:240-277`,
+  systemd v262.2; `tests/metal.nix`). Where the firmware has no random
+  number generator, there is no such file and no seed.
 - Not the kernel's own EFI stub without the unified kernel image: its
   initrd and cmdline would come from outside the signed file.
 - The installer copies the image to every disk's ESP. Neither it nor a
@@ -170,11 +174,18 @@ server:
  /tmp: tmpfs, nodev,nosuid,noexec
 ```
 
-- The ESPs are not mirrored with mdadm: nothing writes to them after the
-  install, so the installer copies the same files to each.
+- The ESPs are not mirrored with mdadm: the installer copies the same files
+  to each. After the install only systemd's stub writes to one, its random
+  seed ([Boot](#boot)), and no node mounts them.
 - RAID, LUKS and LVM are assembled in the initrd by systemd
   (`boot.swraid`, `boot.initrd.luks`, `boot.initrd.services.lvm.enable`;
-  to verify, M3).
+  `tests/metal.nix`).
+- A node whose first disk is gone boots from the other one's ESP. mdadm waits
+  30 seconds for the missing disk before it starts the array without it
+  (`tests/metal.nix`).
+- systemd mounts nothing it finds by partition type: with one disk left in
+  the array, it would search that disk, outside of LUKS
+  (`src/gpt-auto-generator/gpt-auto-generator.c:1220-1228`, systemd v262.2).
 - `boot.swraid.mdadmConf` sets `PROGRAM`, run on every array event: it
   logs the event to the journal. Without `MAILADDR` or `PROGRAM`, nixpkgs
   warns that the `mdmon` service crashes
@@ -204,7 +215,7 @@ Their mounts wait for these links, and `systemd-repart` formats
 a partition before it writes it to the partition table
 (`src/repart/repart.c:8743,8764`, systemd v262.2), so none is mounted too
 early (`tests/disk-image.nix`). The smallest disk is 32 GiB: the minimum
-sizes in `modules/disk-image.nix` add up to 28 GiB, and the ESP and the
+sizes in `modules/volumes.nix` add up to 28 GiB, and the ESP and the
 store take 3 more. Unencrypted: no virtual TPM on OVHcloud Public Cloud
 ([SECURITY](SECURITY.md#disk-encryption)).
 
